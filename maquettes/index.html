@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SOCiALS — Maquettes</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:#0c0c0f}
+body{color:#e9e9ee;font:13px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased;padding:0 16px 80px}
+.wrap{width:1120px;margin:0 auto}
+nav{position:sticky;top:0;z-index:50;display:flex;justify-content:center;gap:6px;padding:12px 0;margin:0 -16px;background:rgba(12,12,15,.78);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:.5px solid rgba(255,255,255,.08)}
+nav a{color:#b9b9c3;text-decoration:none;padding:6px 14px;border-radius:999px;font-size:12.5px}
+nav a:hover{background:rgba(255,255,255,.08);color:#fff}
+.hero{padding:44px 0 6px}
+.hero h1{font-size:30px;font-weight:700;letter-spacing:-.02em;color:#fff}
+.hero p{color:#9a9aa6;margin-top:6px;font-size:14px;max-width:760px}
+.i4{color:#8b7bff}
+.cap{margin:46px 0 14px}
+.cap h2{font-size:17px;font-weight:600;color:#fff;letter-spacing:-.01em}
+.cap p{color:#9a9aa6;font-size:12.5px;margin-top:3px;max-width:860px}
+.stage{position:relative;border-radius:22px;padding:40px;overflow:hidden;background:radial-gradient(1100px 640px at 12% 8%,#5b4bd6 0,transparent 58%),radial-gradient(900px 620px at 92% 94%,#0b7bd6 0,transparent 60%),radial-gradient(700px 500px at 70% 10%,#b04ad0 0,transparent 60%),#15152e}
+.stage.pad20{padding:40px 20px}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.i.s14{width:14px;height:14px}svg.i.s18{width:18px;height:18px}svg.i.s20{width:20px;height:20px}
+
+/* ---------- fenêtre ---------- */
+.win{position:relative;display:flex;border-radius:16px;overflow:hidden;background:var(--bg);color:var(--tx);font-size:13px;box-shadow:0 0 0 .5px rgba(255,255,255,.2),0 30px 80px rgba(0,0,0,.5),0 6px 18px rgba(0,0,0,.3)}
+.win.dark{--bg:#1d1d1f;--bg2:#252527;--card:#303033;--sb:rgba(44,44,49,.56);--tb:rgba(34,34,38,.72);--tx:#f5f5f7;--t2:rgba(235,235,245,.62);--t3:rgba(235,235,245,.34);--sep:rgba(255,255,255,.09);--fill:rgba(255,255,255,.08);--fill2:rgba(255,255,255,.15);--acc:#0a84ff;--grn:#30d158;--seg:rgba(255,255,255,.2);--ind:#8b7bff}
+.win.light{--sbs:#eeeef2;--bg:#fff;--bg2:#ececef;--card:#fff;--sb:rgba(238,238,242,.7);--tb:rgba(250,250,252,.82);--tx:#1d1d1f;--t2:rgba(60,60,67,.64);--t3:rgba(60,60,67,.34);--sep:rgba(0,0,0,.1);--fill:rgba(0,0,0,.05);--fill2:rgba(0,0,0,.09);--acc:#007aff;--grn:#34c759;--seg:#fff;--ind:#5b4be0}
+.win .i4{color:var(--ind)}
+.sb{width:236px;flex:none;display:flex;flex-direction:column;padding:0 10px 12px;background:var(--sb);backdrop-filter:blur(40px) saturate(1.8);-webkit-backdrop-filter:blur(40px) saturate(1.8);border-right:.5px solid var(--sep)}
+.top{height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 4px 0 10px}
+.tl{display:flex;gap:8px}.tl i{width:12px;height:12px;border-radius:50%;display:block}
+.tl i:nth-child(1){background:#ff5f57}.tl i:nth-child(2){background:#febc2e}.tl i:nth-child(3){background:#28c840}
+.ibtn{width:30px;height:30px;display:grid;place-items:center;color:var(--t2);border-radius:9px}
+.list{flex:1;min-height:0;overflow:hidden}
+.sec-h{font-size:11px;font-weight:600;color:var(--t2);padding:15px 10px 5px}
+.row{display:flex;align-items:center;gap:9px;height:30px;padding:0 10px;border-radius:9px}
+.row.sel{background:var(--fill2)}
+.row .nm{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .nm i{font-style:normal;color:var(--t2)}
+.row.z .ic{opacity:.5}.row.z .nm{color:var(--t2)}.row .zz{color:var(--t3)}
+.ic{--s:22px;width:var(--s);height:var(--s);border-radius:calc(var(--s)*.27);display:grid;place-items:center;flex:none;color:#fff;font-weight:700;font-size:calc(var(--s)*.5);line-height:1}
+.bd{min-width:20px;height:18px;padding:0 6px;border-radius:9px;background:#ff453a;color:#fff;font-size:11px;font-weight:600;display:grid;place-items:center;font-variant-numeric:tabular-nums}
+.sbf{display:flex;gap:8px;align-items:center;flex:none;padding-top:8px}
+.add{flex:1;height:34px;display:flex;align-items:center;gap:8px;padding:0 12px;border-radius:999px;background:var(--fill);color:var(--tx);font-weight:500}
+.add svg{color:var(--acc)}
+.main{flex:1;display:flex;flex-direction:column;min-width:0}
+.tb{height:52px;flex:none;display:flex;align-items:center;gap:12px;padding:0 14px;background:var(--tb);border-bottom:.5px solid var(--sep)}
+.grp2{display:flex;background:var(--fill);border-radius:999px;padding:0 3px}
+.cb{width:32px;height:30px;display:grid;place-items:center;color:var(--t2)}
+.ttl{display:flex;align-items:center;gap:10px}.ttl b{display:block;font-weight:600;line-height:1.2}.ttl small{display:block;font-size:11px;color:var(--t2);line-height:1.2}
+.sp{flex:1}
+.pill{display:flex;align-items:center;gap:7px;height:30px;padding:0 13px;border-radius:999px;background:var(--fill);color:var(--t2);font-size:12.5px}
+.pill kbd{font:inherit;font-size:11px;color:var(--t3);margin-left:6px}
+.pill.round{width:34px;padding:0;justify-content:center}
+.view{flex:1;min-height:0;display:flex}
+
+/* contenu fictif : messagerie */
+.chat{background:#0b141a;color:#e9edef;font-size:13px}
+.cl{width:310px;flex:none;background:#111b21;border-right:1px solid rgba(255,255,255,.07);display:flex;flex-direction:column}
+.cl h4{padding:16px 16px 10px;font-size:19px;font-weight:700}
+.cs{margin:0 12px 8px;height:34px;border-radius:9px;background:#202c33;color:#8696a0;display:flex;align-items:center;padding:0 12px;font-size:12.5px}
+.ci{display:flex;gap:12px;padding:10px 16px;align-items:center}.ci.on{background:#2a3942}
+.av{width:44px;height:44px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:600;color:#fff;font-size:15px}
+.ci .t{flex:1;min-width:0}.ci b{font-weight:500;display:block}.ci span{display:block;color:#8696a0;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ci em{font-style:normal;font-size:11px;color:#8696a0;align-self:flex-start;margin-top:3px}
+.ci .u{background:#25d366;color:#0b141a;font-weight:700;font-size:11px;min-width:19px;height:19px;border-radius:10px;display:grid;place-items:center;margin-top:20px;margin-left:-26px}
+.cv{flex:1;display:flex;flex-direction:column;background:#0b141a}
+.cvh{height:58px;background:#202c33;display:flex;align-items:center;gap:12px;padding:0 16px}.cvh b{font-weight:500}.cvh small{display:block;color:#8696a0;font-size:12px}
+.msgs{flex:1;padding:22px 7%;display:flex;flex-direction:column;gap:7px;justify-content:flex-end}
+.m{max-width:62%;padding:7px 11px 6px;border-radius:9px;background:#202c33;line-height:1.35}.m.o{align-self:flex-end;background:#005c4b}.m small{display:block;text-align:right;font-size:10.5px;color:#8696a0;margin-top:2px}
+.cmp{height:58px;background:#202c33;display:flex;align-items:center;padding:0 16px;gap:12px;color:#8696a0}.cmp div{flex:1;height:38px;border-radius:9px;background:#2a3942;display:flex;align-items:center;padding:0 14px;font-size:13px}
+
+/* contenu fictif : fil de photos (clair) */
+.feed{background:#fafafa;color:#262626;justify-content:center}
+.fc{width:470px;padding:22px 0;display:flex;flex-direction:column;gap:16px}
+.st{display:flex;gap:16px}.st div{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:11.5px;color:#444}
+.st i{width:58px;height:58px;border-radius:50%;padding:3px;display:block;background:linear-gradient(45deg,#fdc468,#d62976,#4f5bd5)}.st i::after{content:"";display:block;width:100%;height:100%;border-radius:50%;border:3px solid #fafafa;background:var(--c)}
+.post{background:#fff;border:1px solid #e6e6e6;border-radius:6px}
+.ph{display:flex;align-items:center;gap:10px;padding:10px 12px;font-weight:600;font-size:13px}.ph small{display:block;font-weight:400;color:#737373;font-size:11.5px}
+.pimg{height:330px;background:linear-gradient(140deg,#f6d365,#fda085 55%,#f093fb);position:relative;overflow:hidden}
+.pimg::before{content:"";position:absolute;width:210px;height:210px;border-radius:50%;background:rgba(255,255,255,.35);left:60px;top:70px}
+.pimg::after{content:"";position:absolute;width:260px;height:150px;border-radius:24px;background:rgba(255,255,255,.28);right:34px;bottom:40px}
+.pa{display:flex;gap:14px;padding:10px 12px 12px;color:#262626}
+
+/* rail réduite */
+.rail{width:72px;flex:none;display:flex;flex-direction:column;align-items:center;padding:0 0 12px;background:var(--sb);backdrop-filter:blur(40px) saturate(1.8);-webkit-backdrop-filter:blur(40px) saturate(1.8);border-right:.5px solid var(--sep)}
+.rail .top{height:44px;width:100%;padding:0 0 0 12px}
+.rail .tl{gap:6px}
+.rl{flex:1;overflow:hidden;display:flex;flex-direction:column;align-items:center;gap:3px;padding-top:6px}
+.rt{position:relative;width:48px;height:36px;border-radius:11px;display:grid;place-items:center}.rt.sel{background:var(--fill2)}
+.rt.z .ic{opacity:.5}
+.rb{position:absolute;top:-3px;right:0;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#ff453a;color:#fff;font-size:10px;font-weight:600;display:grid;place-items:center;box-shadow:0 0 0 2px var(--sbs);box-sizing:border-box;font-variant-numeric:tabular-nums}
+.rail hr{width:28px;border:0;border-top:.5px solid var(--sep);margin:4px 0}
+.rt.addb{background:var(--fill);color:var(--acc);border-radius:50%;width:34px;height:34px;margin-top:4px}
+
+/* feuille « Ajouter » */
+.hold{position:relative}
+.hold .over{position:absolute;inset:0;background:rgba(0,0,0,.34);border-radius:16px}
+.sheet{position:absolute;left:50%;top:30px;transform:translateX(-50%);width:700px;border-radius:24px;padding:24px 24px 20px;background:rgba(48,48,53,.84);backdrop-filter:blur(50px) saturate(1.8);-webkit-backdrop-filter:blur(50px) saturate(1.8);color:#f5f5f7;box-shadow:0 0 0 .5px rgba(255,255,255,.18),0 30px 80px rgba(0,0,0,.55);--tx:#f5f5f7;--t2:rgba(235,235,245,.62);--t3:rgba(235,235,245,.34);--fill:rgba(255,255,255,.09);--fill2:rgba(255,255,255,.16);--acc:#0a84ff;--ind:#8b7bff}
+.sheet h3{font-size:19px;font-weight:700;letter-spacing:-.01em}
+.sheet .sub{color:var(--t2);font-size:12.5px;margin-top:3px}
+.sheet .i4{color:var(--ind)}
+.srow{display:flex;gap:12px;align-items:center;margin:16px 0 14px}
+.fld{flex:1;height:34px;border-radius:999px;background:var(--fill);display:flex;align-items:center;gap:8px;padding:0 13px;color:var(--t2)}
+.segc{display:flex;background:var(--fill);border-radius:999px;padding:2px}.segc span{padding:6px 13px;border-radius:999px;font-size:12.5px;color:var(--t2)}.segc .on{background:var(--fill2);color:var(--tx)}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.tile{height:92px;border-radius:15px;background:var(--fill);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;font-size:12px}
+.tile.on{background:rgba(10,132,255,.2);box-shadow:inset 0 0 0 2px var(--acc)}
+.tile.cu{background:transparent;box-shadow:inset 0 0 0 1.5px var(--fill2);color:var(--t2)}
+.frm{display:flex;align-items:center;gap:14px;margin-top:16px;padding:12px 14px;border-radius:14px;background:var(--fill)}
+.frm .l{flex:1}.frm small{display:block;color:var(--t2);font-size:12px}
+.inp{width:190px;height:30px;border-radius:9px;background:rgba(0,0,0,.28);display:flex;align-items:center;padding:0 11px;box-shadow:inset 0 0 0 1px rgba(10,132,255,.0)}
+.sfoot{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+.btn{height:32px;padding:0 18px;border-radius:999px;background:var(--fill2);font-weight:500;display:flex;align-items:center}
+.btn.def{background:var(--acc);color:#fff}
+
+/* barre de menus */
+.mbar{position:relative;height:30px;margin:-40px -40px 0;padding:0 16px;display:flex;align-items:center;gap:16px;background:rgba(20,20,26,.55);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);font-size:13px;color:#f5f5f7;z-index:3}
+.mbar b{font-weight:600}
+.mbar .g{display:flex;align-items:center;gap:15px;color:rgba(255,255,255,.85)}
+.mitem{position:relative;display:flex;align-items:center;gap:5px;height:24px;padding:0 8px;border-radius:7px;font-weight:500;font-variant-numeric:tabular-nums}
+.mitem.act{background:rgba(255,255,255,.22)}
+.menu{position:absolute;right:0;top:30px;width:292px;padding:6px;border-radius:14px;background:rgba(44,44,49,.78);backdrop-filter:blur(50px) saturate(1.8);-webkit-backdrop-filter:blur(50px) saturate(1.8);box-shadow:0 0 0 .5px rgba(255,255,255,.2),0 22px 60px rgba(0,0,0,.5);color:#f5f5f7;font-weight:400;text-align:left;z-index:4}
+.mi{display:flex;align-items:center;gap:9px;height:28px;padding:0 10px;border-radius:7px}
+.mi.hi{background:#0a84ff}
+.mi .k{margin-left:auto;color:rgba(235,235,245,.5);font-size:12px}
+.mi .n{margin-left:auto;font-weight:600;font-size:12px;background:#ff453a;border-radius:9px;min-width:20px;height:18px;padding:0 6px;display:grid;place-items:center}
+.mi.dim{color:rgba(235,235,245,.5)}
+.msep{height:.5px;background:rgba(255,255,255,.14);margin:6px 8px}
+.mh{font-size:11px;font-weight:600;color:rgba(235,235,245,.5);padding:6px 10px 3px}
+.mrow{display:flex;gap:30px;margin-top:34px;align-items:flex-start}
+.card{background:rgba(255,255,255,.1);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);border-radius:18px;padding:22px;box-shadow:0 0 0 .5px rgba(255,255,255,.18);color:#f5f5f7}
+.card h5{font-size:13px;font-weight:600;margin-bottom:14px}
+.frag{display:flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:9px;background:rgba(20,20,26,.7);width:max-content;font-weight:500;font-variant-numeric:tabular-nums}
+.states{display:flex;flex-direction:column;gap:14px}
+.states div{display:flex;align-items:center;gap:14px}.states small{color:rgba(235,235,245,.7);font-size:12px}
+.ico2{display:flex;gap:28px;align-items:flex-end;margin-bottom:20px}.ico2>div{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:11.5px;color:rgba(235,235,245,.7)}
+.ico2 .sil{display:block;line-height:0;padding:16px;border-radius:14px;background:rgba(20,20,26,.7)}
+ul.how{list-style:none;display:flex;flex-direction:column;gap:9px;font-size:12.5px;color:rgba(235,235,245,.85);max-width:330px}
+ul.how li{display:flex;gap:9px}ul.how li::before{content:"";width:5px;height:5px;border-radius:50%;background:#8b7bff;margin-top:7px;flex:none}
+
+/* réglages */
+.set{flex-direction:column;background:var(--bg2);width:520px;flex:none}
+.set .tbar{height:78px;flex:none;display:flex;justify-content:center;padding-left:40px;align-items:flex-end;padding-bottom:8px;position:relative;background:var(--tb);border-bottom:.5px solid var(--sep)}
+.set .tl{position:absolute;left:20px;top:20px}
+.tabs{display:flex;gap:2px}.tab{width:74px;height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:13px;font-size:11px;color:var(--t2)}.tab.on{background:var(--fill2);color:var(--tx)}
+.set .body{padding:20px 20px 22px;display:flex;flex-direction:column;gap:20px}
+.gh{font-size:12px;font-weight:600;color:var(--t2);padding:0 8px 7px}
+.gr{background:var(--card);border-radius:13px}
+.r{display:flex;align-items:center;gap:12px;min-height:42px;padding:8px 14px;border-top:.5px solid var(--sep)}.r:first-child{border-top:0}
+.r .l{flex:1;min-width:0}.r .l small{display:block;color:var(--t2);font-size:12px;margin-top:1px;line-height:1.35}
+.fn{font-size:12px;color:var(--t2);padding:7px 8px 0;line-height:1.4}
+.tg{width:38px;height:23px;border-radius:12px;background:var(--fill2);position:relative;flex:none}.tg::after{content:"";position:absolute;top:2px;left:2px;width:19px;height:19px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3)}.tg.on{background:var(--grn)}.tg.on::after{left:17px}
+.seg{display:flex;background:var(--fill);border-radius:999px;padding:2px;flex:none}.seg span{padding:4px 11px;border-radius:999px;font-size:12px}.seg .on{background:var(--seg);box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.pop{display:flex;align-items:center;gap:8px;padding:4px 8px 4px 13px;border-radius:999px;background:var(--fill2);font-size:12.5px;flex:none}
+.sbtn{padding:5px 14px;border-radius:999px;background:var(--fill2);font-size:12.5px;flex:none}
+.bar{width:130px;height:6px;border-radius:3px;background:var(--fill2);overflow:hidden;flex:none}.bar i{display:block;height:100%;background:var(--acc);border-radius:3px}
+.mv{width:62px;text-align:right;font-variant-numeric:tabular-nums;color:var(--t2);flex:none;font-size:12.5px}
+.tot{display:flex;justify-content:space-between;padding:0 8px 7px}.tot span:first-child{font-size:12px;font-weight:600;color:var(--t2)}.tot span:last-child{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.zt{color:var(--t3);display:flex;align-items:center;gap:5px;font-size:12.5px;width:192px;flex:none;justify-content:flex-end}
+.setrow{display:flex;gap:40px;align-items:flex-start}
+.note{font-size:11.5px;color:#9a9aa6;margin:12px 4px 0}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<linearGradient id="g-ind" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9a86ff"/><stop offset="1" stop-color="#4a38d4"/></linearGradient>
+<linearGradient id="g-ind2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b3a5ff"/><stop offset="1" stop-color="#7461f2"/></linearGradient>
+<symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M9.5 4.5v15"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M14.5 6 8.5 12l6 6"/></symbol>
+<symbol id="i-fwd" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
+<symbol id="i-reload" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.1-5"/><path d="M19.2 4.5v4.2h-4.2"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.6A8 8 0 0 1 9.4 4a8 8 0 1 0 10.6 10.6z"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
+<symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/></symbol>
+<symbol id="i-chev2" viewBox="0 0 24 24"><path d="m8 10 4-4 4 4M8 14l4 4 4-4"/></symbol>
+<symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10A4.2 4.2 0 0 1 12 7.6 4.2 4.2 0 0 1 19.5 10C19.5 15.4 12 20 12 20z"/></symbol>
+<symbol id="i-msg" viewBox="0 0 24 24"><path d="M5 5h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 17h-7l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 5 5z"/></symbol>
+<symbol id="i-wifi" viewBox="0 0 24 24"><path d="M3.5 9.5a12 12 0 0 1 17 0M6.5 12.8a7.6 7.6 0 0 1 11 0M9.6 16a3.2 3.2 0 0 1 4.8 0"/><circle cx="12" cy="19" r=".8"/></symbol>
+<symbol id="i-batt" viewBox="0 0 24 24"><rect x="3" y="8" width="16" height="8.5" rx="2.5"/><path d="M21.2 11v3"/><rect x="5" y="10" width="9" height="4.5" rx="1" fill="currentColor" stroke="none"/></symbol>
+</defs></svg>
+
+<div class="wrap" id="wrap">
+<nav>
+  <a href="#s1">Fenêtre</a><a href="#s2">Barre réduite</a><a href="#s3">Ajouter un service</a><a href="#s4">Barre de menus</a><a href="#s5">Réglages</a>
+</nav>
+<div class="hero">
+  <h1>SOC<span class="i4">i</span>ALS — maquettes</h1>
+  <p>Tous vos réseaux dans une seule fenêtre, au style natif macOS : barre latérale translucide, contrôles arrondis, SF Pro, thèmes clair et sombre. Les pictogrammes de services sont ici des monogrammes ; l'appli affiche les vraies icônes de chaque site.</p>
+</div>
+
+<section id="s1" data-n="1">
+  <div class="cap"><h2>1 · Fenêtre principale (sombre)</h2><p>Barre latérale par catégories avec pastilles de non lus, deux comptes Instagram à sessions séparées, services inactifs en veille (lune, 0 Mo). Barre d'outils : navigation, état du service, « Ne pas déranger », saut rapide ⌘K.</p></div>
+  <div class="stage"><div class="win dark" id="w1" style="height:640px"></div></div>
+</section>
+
+<section id="s2" data-n="2">
+  <div class="cap"><h2>2 · Barre réduite (clair)</h2><p>Un clic sur le bouton de barre latérale ou ⌥⌘S réduit la liste à ses icônes : plus de place pour le service, pastilles conservées. Même fenêtre en thème clair.</p></div>
+  <div class="stage"><div class="win light" id="w2" style="height:640px"></div></div>
+</section>
+
+<section id="s3" data-n="3">
+  <div class="cap"><h2>3 · Ajouter un service</h2><p>Feuille native : recherche, catégories, grille d'icônes. Un service déjà ajouté peut l'être à nouveau avec un autre libellé : chaque compte a sa propre session isolée.</p></div>
+  <div class="stage"><div class="hold" id="hold"></div></div>
+</section>
+
+<section id="s4" data-n="4">
+  <div class="cap"><h2>4 · Icône de la barre de menus</h2><p>Silhouette en couleur, sans carré de fond, avec le total des messages non lus. Clic gauche : ouvre ou ferme la fenêtre. Clic droit : ce menu, sous l'icône, quel que soit l'écran. Fermer la fenêtre garde SOCiALS actif.</p></div>
+  <div class="stage" style="height:470px">
+    <div class="mbar">
+      <b>SOCiALS</b><span>Fichier</span><span>Édition</span><span>Présentation</span><span>Service</span><span>Fenêtre</span><span>Aide</span>
+      <span class="sp"></span>
+      <div class="g"><svg class="i s18"><use href="#i-wifi"/></svg><svg class="i s18"><use href="#i-batt"/></svg>
+        <span class="mitem act" id="mi"></span>
+        <span>jeu. 12 nov.  14:42</span></div>
+    </div>
+    <div class="mrow" id="mrow"></div>
+  </div>
+</section>
+
+<section id="s5" data-n="5">
+  <div class="cap"><h2>5 · Réglages</h2><p>Général (clair) : présence barre de menus / Dock, langue automatique, mises à jour. Performances (sombre) : mise en veille et mémoire réellement utilisée par chaque service.</p></div>
+  <div class="stage pad20"><div class="setrow" id="setrow"></div></div>
+</section>
+</div>
+
+<script>
+const SV={wa:['WhatsApp','#25d366','W'],ms:['Messenger','linear-gradient(135deg,#0a7cff,#a033ff 55%,#ff5c87)','M'],tg:['Telegram','#2aabee','T'],sg:['Signal','#3a76f0','S'],
+ig:['Instagram','linear-gradient(45deg,#fdc468,#fa7e1e 22%,#d62976 52%,#962fbf 76%,#4f5bd5)','I'],x:['X','#111','X'],li:['LinkedIn','#0a66c2','in'],th:['Threads','#1c1c1e','@'],bs:['Bluesky','#1185fe','B'],
+sl:['Slack','#4a154b','S'],dc:['Discord','#5865f2','D'],tm:['Teams','#6264a7','T'],fb:['Facebook','#1877f2','f'],tt:['TikTok','#010101','♪'],yt:['YouTube','#ff0000','▶'],mt:['Mastodon','#6364ff','M'],
+rd:['Reddit','#ff4500','R'],pn:['Pinterest','#e60023','P'],gm:['Gmail','#ea4335','G'],tw:['Twitch','#9146ff','T']};
+const ic=(k,s=22)=>`<span class="ic" style="--s:${s}px;background:${SV[k][1]}">${SV[k][2]}</span>`;
+const svg=(n,c='')=>`<svg class="i ${c}"><use href="#i-${n}"/></svg>`;
+const G=[['Messageries',[{k:'wa',n:3},{k:'ms',n:5},{k:'tg',n:2},{k:'sg'}]],
+ ['Réseaux',[{k:'ig',l:'Perso'},{k:'ig',l:'Pro',n:2},{k:'x'},{k:'li'},{k:'th',z:1},{k:'bs'}]],
+ ['Travail',[{k:'sl'},{k:'dc',z:1},{k:'tm'}]]];
+const name=it=>SV[it.k][0]+(it.l?`<i> · ${it.l}</i>`:'');
+const bubble='M23 8H41A15 15 0 0 1 56 23V31A15 15 0 0 1 41 46H32L20 57V46H23A15 15 0 0 1 8 31V23A15 15 0 0 1 23 8Z';
+const holes=[22,32,42].map(x=>`M${x} 23.4a3.6 3.6 0 1 0 0 7.2a3.6 3.6 0 1 0 0-7.2Z`).join('');
+const sil=(h=18,o=1)=>`<svg width="${h}" height="${h}" viewBox="0 0 64 64" style="opacity:${o};flex:none"><path fill-rule="evenodd" fill="url(#g-ind2)" d="${bubble}${holes}"/></svg>`;
+const appIcon=(h=88)=>`<svg width="${h}" height="${h}" viewBox="0 0 64 64"><rect width="64" height="64" rx="14.5" fill="url(#g-ind)"/><g transform="translate(12.4 10.6) scale(.62)"><path fill="#fff" d="${bubble}"/><circle cx="22" cy="27" r="3.9" fill="#25d366"/><circle cx="32" cy="27" r="3.9" fill="#2aabee"/><circle cx="42" cy="27" r="3.9" fill="#ff5c87"/></g></svg>`;
+const tl='<div class="tl"><i></i><i></i><i></i></div>';
+
+/* 1 — fenêtre sombre */
+const sideList=G.map(([h,its])=>`<div class="sec-h">${h}</div>`+its.map((it,i)=>`<div class="row${it.k==='wa'?' sel':''}${it.z?' z':''}">${ic(it.k)}<span class="nm">${name(it)}</span>${it.n?`<span class="bd">${it.n}</span>`:''}${it.z?svg('moon','s14 zz'):''}</div>`).join('')).join('');
+const chats=[['Léa Martin','#7a5af8','LM','On se retrouve à 19 h ?','10:43',2,1],['Atelier — équipe','#0ea5a4','AT','Karim : le build est prêt','10:12',1],['Maman','#e0689a','M','Appelle-moi quand tu peux','9:30'],['Julie (Studio)','#f59e0b','JS','Super, merci pour les fichiers','Hier'],['Groupe rando','#3b82f6','GR','Photo','Hier'],['Karim','#10b981','K','D\'accord, je regarde ça','Mar.']];
+const chatList=chats.map((c,i)=>`<div class="ci${i===0?' on':''}"><div class="av" style="background:${c[1]}">${c[2]}</div><div class="t"><b>${c[0]}</b><span>${c[3]}</span></div><em>${c[4]}</em>${c[5]?`<div class="u">${c[5]}</div>`:''}</div>`).join('');
+document.getElementById('w1').innerHTML=`
+<aside class="sb"><div class="top">${tl}<span class="ibtn">${svg('sidebar','s18')}</span></div>
+<div class="list">${sideList}</div>
+<div class="sbf"><span class="add">${svg('plus','s14')}Ajouter un service</span><span class="ibtn">${svg('gear','s18')}</span></div></aside>
+<div class="main"><div class="tb">
+<div class="grp2"><span class="cb">${svg('back')}</span><span class="cb">${svg('fwd')}</span><span class="cb">${svg('reload')}</span></div>
+<div class="ttl">${ic('wa',26)}<div><b>WhatsApp</b><small>Stéphan · connecté</small></div></div><span class="sp"></span>
+<span class="pill round" title="Ne pas déranger">${svg('moon')}</span>
+<span class="pill">${svg('search','s14')}Aller à un service<kbd>⌘K</kbd></span></div>
+<div class="view chat"><div class="cl"><h4>Discussions</h4><div class="cs">Rechercher</div>${chatList}</div>
+<div class="cv"><div class="cvh"><div class="av" style="background:#7a5af8;width:38px;height:38px;font-size:13px">LM</div><div><b>Léa Martin</b><small>en ligne</small></div></div>
+<div class="msgs"><div class="m">Tu as vu la nouvelle version ?<small>10:41</small></div><div class="m o">Oui, elle est top. On la teste ce soir ?<small>10:42</small></div><div class="m">Parfait. On se retrouve à 19 h ?<small>10:43</small></div></div>
+<div class="cmp"><div>Écrivez un message</div></div></div></div></div>`;
+
+/* 2 — barre réduite, clair */
+const rail=G.map(([h,its])=>its.map(it=>`<div class="rt${it.k==='ig'&&it.l==='Pro'?' sel':''}${it.z?' z':''}">${ic(it.k,28)}${it.n?`<b class="rb">${it.n}</b>`:''}</div>`).join('')).join('<hr>');
+const stories=[['Atelier','#f59e0b'],['Studio','#0ea5a4'],['Coulisses','#7a5af8'],['Offres','#e0689a'],['Presse','#3b82f6']].map(s=>`<div><i style="--c:${s[1]}"></i>${s[0]}</div>`).join('');
+document.getElementById('w2').innerHTML=`
+<aside class="rail"><div class="top">${tl}</div><div class="rl">${rail}<hr><div class="rt addb">${svg('plus')}</div></div></aside>
+<div class="main"><div class="tb"><span class="ibtn">${svg('sidebar','s18')}</span>
+<div class="grp2"><span class="cb">${svg('back')}</span><span class="cb">${svg('fwd')}</span><span class="cb">${svg('reload')}</span></div>
+<div class="ttl">${ic('ig',26)}<div><b>Instagram</b><small>Pro · @atelier.starbud</small></div></div><span class="sp"></span>
+<span class="pill round">${svg('moon')}</span><span class="pill">${svg('search','s14')}Aller à un service<kbd>⌘K</kbd></span></div>
+<div class="view feed"><div class="fc"><div class="st">${stories}</div>
+<div class="post"><div class="ph"><div class="av" style="width:34px;height:34px;font-size:12px;background:#f59e0b">AS</div><div>atelier.starbud<small>Paris</small></div></div><div class="pimg"></div>
+<div class="pa">${svg('heart','s20')}${svg('msg','s20')}</div></div></div></div></div>`;
+
+/* 3 — feuille « Ajouter » */
+const hold=document.getElementById('hold');
+const w3=document.getElementById('w1').cloneNode(true);w3.removeAttribute('id');
+const catalog=['wa','ms','ig','tg','fb','x','li','tt','yt','dc','sl','th','bs','mt','rd'];
+const tiles=catalog.map(k=>`<div class="tile${k==='mt'?' on':''}">${ic(k,44)}${SV[k][0]}</div>`).join('');
+hold.append(w3);
+hold.insertAdjacentHTML('beforeend',`<div class="over"></div><div class="sheet">
+<h3>Ajouter un service</h3><div class="sub">Chaque compte garde sa propre session, séparée des autres. Ajoutez-en autant que vous voulez.</div>
+<div class="srow"><div class="fld">${svg('search','s14')}Rechercher un service</div><div class="segc"><span class="on">Tous</span><span>Messagerie</span><span>Réseaux</span><span>Travail</span><span>Vidéo</span></div></div>
+<div class="grid">${tiles}</div>
+<div class="frm"><div class="l"><b style="font-weight:600">Libellé du compte</b><small>Facultatif. Utile pour distinguer deux comptes du même service.</small></div><div class="inp">Perso</div></div>
+<div class="sfoot"><span class="btn">Annuler</span><span class="btn def">Ajouter Mastodon</span></div></div>`);
+
+/* 4 — barre de menus */
+const mItems=G.flatMap(g=>g[1]).filter(it=>it.n);
+document.getElementById('mi').innerHTML=sil(18)+'12'+`<div class="menu">
+<div class="mi hi">${svg('msg','s14')}Ouvrir SOCiALS<span class="k" style="color:rgba(255,255,255,.7)">⌘O</span></div>
+<div class="msep"></div><div class="mh">12 messages non lus</div>
+${mItems.map(it=>`<div class="mi">${ic(it.k,16)}${SV[it.k][0]}${it.l?` · ${it.l}`:''}<span class="n">${it.n}</span></div>`).join('')}
+<div class="mi dim"><span style="width:16px"></span>Tous les services<span class="k">▸</span></div>
+<div class="msep"></div>
+<div class="mi">${svg('moon','s14')}Ne pas déranger<span class="k">⌥⌘D</span></div>
+<div class="mi">${svg('cpu','s14')}Mettre les services inactifs en veille</div>
+<div class="msep"></div>
+<div class="mi">${svg('gear','s14')}Réglages…<span class="k">⌘,</span></div>
+<div class="mi"><span style="width:14px"></span>À propos de SOCiALS</div>
+<div class="mi"><span style="width:14px"></span>Quitter SOCiALS<span class="k">⌘Q</span></div></div>`;
+document.getElementById('mrow').innerHTML=`
+<div class="card" style="width:380px"><h5>Icônes</h5>
+<div class="ico2"><div>${appIcon(92)}Icône de l'appli</div><div><span class="sil">${sil(60)}</span>Barre de menus</div></div>
+<h5>États de l'icône</h5>
+<div class="states">
+<div><span class="frag">${sil(18)}</span><small>Aucun message en attente</small></div>
+<div><span class="frag">${sil(18)}12</span><small>12 non lus, tous services confondus</small></div>
+<div><span class="frag">${sil(18,.45)}<span style="opacity:.45">12</span></span><small>Ne pas déranger : icône atténuée</small></div>
+</div></div>
+<div class="card" style="width:232px"><h5>Comportement</h5><ul class="how">
+<li>Clic gauche : ouvre ou ferme la fenêtre.</li>
+<li>Clic droit : ce menu, sous l'icône, sur le bon écran.</li>
+<li>Fermer la fenêtre ne quitte pas l'appli : messages et notifications continuent.</li>
+<li>Un service du menu s'ouvre directement.</li></ul></div>`;
+document.querySelector('#s4 .mrow').style.marginTop='36px';
+
+/* 5 — réglages */
+const tab=(i,t,on)=>`<div class="tab${on?' on':''}">${svg(i,'s20')}${t}</div>`;
+const tabs=a=>`<div class="tabs">${tab('gear','Général',a==0)}${tab('grid','Services',a==1)}${tab('bell','Alertes',a==2)}${tab('cpu','Performances',a==3)}${tab('lock','Vie privée',a==4)}</div>`;
+const mem=[['wa',null,142],['ms',null,118],['ig','Pro',164],['tg',null,74],['sl',null,114]];
+const memRows=mem.map(m=>`<div class="r">${ic(m[0],20)}<div class="l">${SV[m[0]][0]}${m[1]?` · ${m[1]}`:''}</div><div class="bar"><i style="width:${Math.round(m[2]/200*100)}%"></i></div><div class="mv">${m[2]} Mo</div></div>`).join('')
++[['ig','Perso'],['dc',null]].map(m=>`<div class="r"><span style="opacity:.5;display:flex">${ic(m[0],20)}</span><div class="l" style="color:var(--t2)">${SV[m[0]][0]}${m[1]?` · ${m[1]}`:''}</div><div class="zt">${svg('moon','s14')}En veille</div><div class="mv">0 Mo</div></div>`).join('');
+document.getElementById('setrow').innerHTML=`
+<div class="win light set"><div class="tbar">${tl}${tabs(0)}</div><div class="body">
+<div><div class="gh">Présence</div><div class="gr">
+<div class="r"><div class="l">Afficher SOCiALS dans</div><div class="seg"><span class="on">Barre de menus</span><span>Dock</span><span>Les deux</span></div></div>
+<div class="r"><div class="l">Pastille sur l'icône<small>Total des messages non lus, tous services.</small></div><div class="pop">Nombre de non lus${svg('chev2','s14')}</div></div>
+<div class="r"><div class="l">Ouvrir à l'ouverture de session</div><div class="tg on"></div></div></div>
+<div class="fn">Avec la barre de menus, fermer la fenêtre garde SOCiALS actif : vos messages et notifications continuent d'arriver.</div></div>
+<div><div class="gh">Langue</div><div class="gr"><div class="r"><div class="l">Langue de l'interface<small>Suit la langue du Mac : français, anglais, espagnol ou italien.</small></div><div class="pop">Automatique (Français)${svg('chev2','s14')}</div></div></div></div>
+<div><div class="gh">Mises à jour</div><div class="gr">
+<div class="r"><div class="l">Installer automatiquement</div><div class="tg on"></div></div>
+<div class="r"><div class="l">SOC<span class="i4">i</span>ALS 1.0.0 est à jour<small>Dernière vérification : aujourd'hui, 09:12</small></div><div class="sbtn">Rechercher</div></div></div></div>
+</div></div>
+<div class="win dark set"><div class="tbar">${tl}${tabs(3)}</div><div class="body">
+<div><div class="gh">Mise en veille</div><div class="gr">
+<div class="r"><div class="l">Mettre en veille les services inactifs<small>Un service en veille ne consomme plus de mémoire. Il se recharge au clic, session conservée.</small></div><div class="tg on"></div></div>
+<div class="r"><div class="l">Après</div><div class="pop">10 minutes${svg('chev2','s14')}</div></div>
+<div class="r"><div class="l">Garder éveillés les services qui notifient<small>Pour ne manquer aucun message.</small></div><div class="tg on"></div></div></div></div>
+<div><div class="tot"><span>Mémoire utilisée</span><span>612 Mo</span></div><div class="gr">${memRows}</div></div>
+</div></div>`;
+document.querySelectorAll('[data-z]').forEach(e=>e.removeAttribute('data-z'));
+
+/* page : mise à l'échelle et mode « une seule maquette » (?s=N) */
+const q=new URLSearchParams(location.search).get('s');
+if(q){document.querySelectorAll('section').forEach(s=>{if(s.dataset.n!==q)s.style.display='none'});document.querySelector('nav').style.display='none';document.querySelector('.hero').style.display='none'}
+const fit=()=>{document.getElementById('wrap').style.zoom=Math.min(1,(innerWidth-32)/1120)};fit();addEventListener('resize',fit);
+</script>
+</body>
+</html>

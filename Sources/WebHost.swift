@@ -1,0 +1,479 @@
+// SOCiALS — la session d'un compte : une vue WebKit isolée (données propres à ce compte), avec mise en veille,
+// pastille de non lus (lue dans le titre de la page), notifications, téléchargements et fenêtres de connexion.
+import AppKit
+import Darwin
+import UserNotifications
+import WebKit
+
+enum Browser {
+    /// Identité de Safari : certains services (Google, WhatsApp…) refusent les navigateurs intégrés qui ne s'annoncent pas comme tels.
+    static let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15"
+    static var isDev: Bool { (Bundle.main.bundleIdentifier ?? "").hasSuffix(".dev") }
+
+    /// Pont page → appli : notifications (l'API `Notification` n'existe pas dans WKWebView) et état des autorisations.
+    static let bridgeScript = """
+    (function(){
+      if (window.__socials) return; window.__socials = true;
+      var post = function(m){ try { window.webkit.messageHandlers.socials.postMessage(m); } catch(e){} };
+      function N(title, opts){
+        opts = opts || {};
+        this.title = String(title); this.body = opts.body || ''; this.tag = opts.tag || ''; this.icon = opts.icon || ''; this.data = opts.data;
+        this.onclick = null; this.onclose = null; this.onerror = null; this.onshow = null;
+        post({t:'notify', title:String(title), body:String(opts.body||''), tag:String(opts.tag||'')});
+      }
+      N.permission = 'granted'; N.maxActions = 0;
+      N.requestPermission = function(cb){ post({t:'perm'}); if (typeof cb === 'function') cb('granted'); return Promise.resolve('granted'); };
+      N.prototype.close = function(){}; N.prototype.addEventListener = function(){}; N.prototype.removeEventListener = function(){}; N.prototype.dispatchEvent = function(){ return true; };
+      try { Object.defineProperty(window, 'Notification', {value: N, configurable: true, writable: true}); } catch(e){ window.Notification = N; }
+      try {
+        if (navigator.permissions && navigator.permissions.query) {
+          var q = navigator.permissions.query.bind(navigator.permissions);
+          navigator.permissions.query = function(d){
+            if (d && d.name === 'notifications') return Promise.resolve({state:'granted', onchange:null, addEventListener:function(){}, removeEventListener:function(){}});
+            return q(d);
+          };
+        }
+      } catch(e){}
+      try {
+        if (window.ServiceWorkerRegistration && ServiceWorkerRegistration.prototype) {
+          ServiceWorkerRegistration.prototype.showNotification = function(title, opts){
+            opts = opts || {}; post({t:'notify', title:String(title), body:String(opts.body||''), tag:String(opts.tag||'')}); return Promise.resolve();
+          };
+        }
+      } catch(e){}
+    })();
+    """
+
+    /// Adresse de la meilleure icône déclarée par la page (apple-touch-icon d'abord).
+    static let iconScript = """
+    (function(){var best=null,bs=-1;document.querySelectorAll('link[rel~="apple-touch-icon"],link[rel~="apple-touch-icon-precomposed"],link[rel~="icon"],link[rel="shortcut icon"]').forEach(function(l){
+      var h=l.href; if(!h) return; var s=parseInt(((l.sizes&&l.sizes.value)||'').split('x')[0])||0;
+      if(/apple-touch/.test(l.rel)) s+=1000; if(/\\.svg(\\?|$)/i.test(h)) s-=500; if(s>bs){best=h;bs=s;} });
+      return best||(location.origin+'/apple-touch-icon.png');})()
+    """
+}
+
+// MARK: - Mémoire réellement utilisée
+
+enum MemoryProbe {
+    /// Mémoire du processus de rendu d'une vue (empreinte physique, comme le Moniteur d'activité), en octets.
+    @MainActor static func footprint(of webView: WKWebView) -> UInt64? {
+        let sel = NSSelectorFromString("_webProcessIdentifier")
+        guard webView.responds(to: sel), let pid = webView.value(forKey: "_webProcessIdentifier") as? Int32, pid > 0 else { return nil }
+        var info = rusage_info_current()
+        let r = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_CURRENT, $0) }
+        }
+        return r == 0 ? info.ri_phys_footprint : nil
+    }
+}
+
+// MARK: - Icônes réelles des services
+
+enum IconCache {
+    static var dir: URL { Paths.support.appendingPathComponent("Icons", isDirectory: true) }
+    static func file(_ k: String) -> URL { dir.appendingPathComponent(k + ".png") }
+    static func image(for k: String) -> NSImage? { NSImage(contentsOf: file(k)) }
+
+    /// Télécharge l'icône déclarée par le site lui-même (aucun service tiers) ; refusée si trop petite (le monogramme reste alors).
+    @MainActor static func fetch(from webView: WKWebView, key: String, completion: @escaping (NSImage?) -> Void) {
+        webView.evaluateJavaScript(Browser.iconScript) { result, _ in
+            guard let s = result as? String, let url = URL(string: s), url.scheme?.hasPrefix("http") == true else { completion(nil); return }
+            Task {
+                guard let (data, resp) = try? await URLSession.shared.data(from: url),
+                      (resp as? HTTPURLResponse)?.statusCode == 200,
+                      let rep = NSBitmapImageRep(data: data), min(rep.pixelsWide, rep.pixelsHigh) >= 96,
+                      let png = rep.representation(using: .png, properties: [:]) else { await MainActor.run { completion(nil) }; return }
+                try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                try? png.write(to: file(key), options: .atomic)
+                await MainActor.run { completion(NSImage(data: png)) }
+            }
+        }
+    }
+}
+
+// MARK: - Notifications
+
+@MainActor
+enum Notifier {
+    private static var prepared = false
+
+    static func prepare() {
+        guard !prepared, Bundle.main.bundleURL.pathExtension == "app" else { return }
+        prepared = true
+        let c = UNUserNotificationCenter.current()
+        c.delegate = NotifierDelegate.shared
+        c.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+    }
+
+    static func post(from s: ServiceSession, title: String, body: String, tag: String) {
+        let d = UserDefaults.standard
+        guard d.bool(forKey: "notificationsEnabled"), !AppModel.shared.dnd, s.account.notifications else { return }
+        if AppModel.shared.selectedID == s.id, NSApp.isActive, AppModel.shared.mainWindowVisible { return }
+        prepare()
+        let c = UNMutableNotificationContent()
+        if d.bool(forKey: "notifPreview") {
+            c.title = title
+            c.body = body
+            c.subtitle = [s.account.displayName, s.account.label].filter { !$0.isEmpty }.joined(separator: " · ")
+        } else {
+            c.title = L.t("notif.service", s.account.displayName)
+        }
+        if d.bool(forKey: "notifSound") { c.sound = .default }
+        c.userInfo = ["account": s.id.uuidString]
+        let id = tag.isEmpty ? UUID().uuidString : "\(s.id.uuidString)-\(tag)"
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: c, trigger: nil))
+    }
+
+    static func simple(title: String, body: String, path: String? = nil) {
+        prepare()
+        let c = UNMutableNotificationContent()
+        c.title = title; c.body = body
+        if let path { c.userInfo = ["path": path] }
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil))
+    }
+}
+
+final class NotifierDelegate: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = NotifierDelegate()
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                            withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound])
+    }
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping () -> Void) {
+        let info = response.notification.request.content.userInfo
+        let account = info["account"] as? String, path = info["path"] as? String
+        Task { @MainActor in
+            if let account, let id = UUID(uuidString: account) {
+                AppModel.shared.select(id)
+                Presence.shared.showMain()
+            } else if let path {
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+            }
+            completionHandler()
+        }
+    }
+}
+
+// MARK: - Téléchargements
+
+@MainActor
+final class DownloadHandler: NSObject, WKDownloadDelegate {
+    static let shared = DownloadHandler()
+    private var targets: [ObjectIdentifier: URL] = [:]
+
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String,
+                  completionHandler: @escaping (URL?) -> Void) {
+        let dir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
+        var dest = dir.appendingPathComponent(suggestedFilename.isEmpty ? "download" : suggestedFilename)
+        let base = dest.deletingPathExtension().lastPathComponent, ext = dest.pathExtension
+        var n = 1
+        while FileManager.default.fileExists(atPath: dest.path) {
+            dest = dir.appendingPathComponent(ext.isEmpty ? "\(base) \(n)" : "\(base) \(n).\(ext)"); n += 1
+        }
+        targets[ObjectIdentifier(download)] = dest
+        completionHandler(dest)
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let dest = targets.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        Notifier.simple(title: L.t("dl.done"), body: dest.lastPathComponent, path: dest.path)
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        targets.removeValue(forKey: ObjectIdentifier(download))
+        Notifier.simple(title: L.t("dl.failed"), body: error.localizedDescription)
+    }
+}
+
+// MARK: - La session
+
+@MainActor
+final class WeakHandler: NSObject, WKScriptMessageHandler {
+    weak var target: WKScriptMessageHandler?
+    init(_ t: WKScriptMessageHandler) { target = t }
+    func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
+        target?.userContentController(ucc, didReceive: message)
+    }
+}
+
+@MainActor
+final class ServiceSession: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+    let id: UUID
+    private(set) var account: Account
+    /// nil : le service est en veille (aucune mémoire de rendu), il se recharge au clic.
+    @Published private(set) var webView: WKWebView?
+    @Published var unread = 0
+    @Published var title = ""
+    @Published var host = ""
+    @Published var canGoBack = false
+    @Published var canGoForward = false
+    @Published var isLoading = false
+    @Published var progress = 0.0
+    @Published var icon: NSImage?
+
+    var lastActive = Date()
+    /// Structure modifiée (vue créée ou détruite).
+    var onStructure: (() -> Void)?
+    var onUnread: (() -> Void)?
+    var onAccountChange: (() -> Void)?
+
+    private var kvo: [NSKeyValueObservation] = []
+    private var popups: [NSWindow] = []
+    private var iconTried = false
+    var zoom: CGFloat = 1
+
+    var isLoaded: Bool { webView != nil }
+    /// Mode démonstration : l'aspect « éveillé » sans vue réelle.
+    var demoAwake = false
+    var appearsLoaded: Bool { webView != nil || demoAwake }
+    private var iconKey: String { account.key == "custom" ? account.id.uuidString : account.key }
+
+    init(account: Account) {
+        self.id = account.id
+        self.account = account
+        super.init()
+        icon = IconCache.image(for: iconKey)
+        host = (account.lastURL.flatMap(URL.init(string:)) ?? account.startURL).host ?? ""
+    }
+
+    func update(_ a: Account) { account = a }
+
+    // MARK: veille et réveil
+
+    func wake() {
+        guard webView == nil else { return }
+        let cfg = WKWebViewConfiguration()
+        cfg.websiteDataStore = WKWebsiteDataStore(forIdentifier: account.id)
+        cfg.preferences.isElementFullscreenEnabled = true
+        cfg.mediaTypesRequiringUserActionForPlayback = []
+        cfg.userContentController.add(WeakHandler(self), name: "socials")
+        cfg.userContentController.addUserScript(WKUserScript(source: Browser.bridgeScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        let wv = WKWebView(frame: .zero, configuration: cfg)
+        wv.customUserAgent = Browser.userAgent
+        wv.navigationDelegate = self
+        wv.uiDelegate = self
+        wv.allowsBackForwardNavigationGestures = true
+        wv.allowsMagnification = true
+        wv.pageZoom = zoom
+        if Browser.isDev { wv.isInspectable = true }
+        wv.autoresizingMask = [.width, .height]
+        observe(wv)
+        webView = wv
+        lastActive = Date()
+        isLoading = true
+        if let demo = DemoContent.html(for: account.key) {
+            wv.loadHTMLString(demo, baseURL: nil)
+        } else {
+            wv.load(URLRequest(url: account.lastURL.flatMap(URL.init(string:)) ?? account.startURL))
+        }
+        onStructure?()
+    }
+
+    func hibernate() {
+        guard let wv = webView else { return }
+        if let u = wv.url, u.scheme?.hasPrefix("http") == true { account.lastURL = u.absoluteString; onAccountChange?() }
+        teardown(wv)
+        webView = nil
+        canGoBack = false; canGoForward = false; isLoading = false; progress = 0
+        onStructure?()
+    }
+
+    private func teardown(_ wv: WKWebView) {
+        kvo.removeAll()
+        wv.stopLoading()
+        wv.navigationDelegate = nil
+        wv.uiDelegate = nil
+        wv.configuration.userContentController.removeAllScriptMessageHandlers()
+        wv.configuration.userContentController.removeAllUserScripts()
+        wv.removeFromSuperview()
+        popups.forEach { $0.close() }
+        popups = []
+    }
+
+    private func observe(_ wv: WKWebView) {
+        kvo = [
+            wv.observe(\.title) { [weak self] w, _ in MainActor.assumeIsolated { self?.titleChanged(w.title ?? "") } },
+            wv.observe(\.url) { [weak self] w, _ in MainActor.assumeIsolated { self?.urlChanged(w.url) } },
+            wv.observe(\.canGoBack) { [weak self] w, _ in MainActor.assumeIsolated { self?.canGoBack = w.canGoBack } },
+            wv.observe(\.canGoForward) { [weak self] w, _ in MainActor.assumeIsolated { self?.canGoForward = w.canGoForward } },
+            wv.observe(\.isLoading) { [weak self] w, _ in MainActor.assumeIsolated { self?.isLoading = w.isLoading } },
+            wv.observe(\.estimatedProgress) { [weak self] w, _ in MainActor.assumeIsolated { self?.progress = w.estimatedProgress } },
+        ]
+    }
+
+    // MARK: actions
+
+    func reload() { if webView == nil { wake() } else { webView?.reload() } }
+    func stop() { webView?.stopLoading() }
+    func back() { webView?.goBack() }
+    func forward() { webView?.goForward() }
+    func setZoom(_ z: CGFloat) { zoom = min(3, max(0.5, z)); webView?.pageZoom = zoom }
+
+    /// Efface cookies et données du compte (déconnexion) ; la vue est recréée au besoin.
+    func eraseData() async {
+        hibernate()
+        try? await WKWebsiteDataStore.remove(forIdentifier: account.id)
+        account.lastURL = nil
+        onAccountChange?()
+    }
+
+    // MARK: titre, non lus, adresse
+
+    private func titleChanged(_ t: String) {
+        title = t
+        let n = Self.unreadCount(in: t, key: account.key)
+        if n != unread { unread = n; onUnread?() }
+    }
+
+    private func urlChanged(_ u: URL?) {
+        guard let u else { return }
+        host = u.host ?? host
+        if u.scheme?.hasPrefix("http") == true, account.lastURL != u.absoluteString { account.lastURL = u.absoluteString; onAccountChange?() }
+    }
+
+    static func unreadCount(in title: String, key: String) -> Int {
+        let t = title.trimmingCharacters(in: .whitespaces)
+        var patterns = [#"^\((\d{1,5})\)"#, #"^\[(\d{1,5})\]"#]
+        if key == "gl" || key == "ol" { patterns.append(#"\((\d{1,5})\)"#) }
+        for p in patterns {
+            if let re = try? NSRegularExpression(pattern: p), let m = re.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)),
+               let r = Range(m.range(at: 1), in: t), let n = Int(t[r]) { return n }
+        }
+        return 0
+    }
+
+    // MARK: pont page → appli
+
+    func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let d = message.body as? [String: Any], let t = d["t"] as? String else { return }
+        switch t {
+        case "notify":
+            Notifier.post(from: self, title: d["title"] as? String ?? "", body: d["body"] as? String ?? "", tag: d["tag"] as? String ?? "")
+        case "perm":
+            if !account.wantsNotifications { account.wantsNotifications = true; onAccountChange?() }
+            Notifier.prepare()
+        default: break
+        }
+    }
+
+    // MARK: navigation
+
+    func webView(_ wv: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = action.request.url else { decisionHandler(.cancel); return }
+        if action.shouldPerformDownload { decisionHandler(.download); return }
+        let scheme = url.scheme?.lowercased() ?? ""
+        if !["http", "https", "about", "blob", "data", "file", "javascript"].contains(scheme) {
+            NSWorkspace.shared.open(url); decisionHandler(.cancel); return
+        }
+        // un lien cliqué vers un autre site s'ouvre dans le navigateur ; les redirections de connexion restent ici
+        if action.navigationType == .linkActivated, action.targetFrame?.isMainFrame ?? true, scheme.hasPrefix("http"), !account.isInternal(url) {
+            NSWorkspace.shared.open(url); decisionHandler(.cancel); return
+        }
+        decisionHandler(.allow)
+    }
+
+    func webView(_ wv: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        decisionHandler(response.canShowMIMEType ? .allow : .download)
+    }
+
+    func webView(_ wv: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { download.delegate = DownloadHandler.shared }
+    func webView(_ wv: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = DownloadHandler.shared }
+
+    func webView(_ wv: WKWebView, didFinish navigation: WKNavigation!) {
+        guard wv === webView, !iconTried, icon == nil, account.def?.colors.isEmpty == false || account.key == "custom" else { return }
+        iconTried = true
+        IconCache.fetch(from: wv, key: iconKey) { [weak self] img in self?.icon = img }
+    }
+
+    func webView(_ wv: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { loadFailed(wv, error) }
+    func webView(_ wv: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { loadFailed(wv, error) }
+
+    private func loadFailed(_ wv: WKWebView, _ error: Error) {
+        let ns = error as NSError
+        guard wv === webView, ns.code != NSURLErrorCancelled, ns.code != 102 else { return }
+        let target = (ns.userInfo[NSURLErrorFailingURLStringErrorKey] as? String) ?? account.startURL.absoluteString
+        let esc = { (s: String) in s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: "\"", with: "&quot;") }
+        let html = """
+        <!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light dark">
+        <style>body{font:13px -apple-system,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center}
+        h1{font-size:19px;margin:0 0 6px}p{color:gray;margin:0 0 18px;max-width:420px}
+        a{background:#0a84ff;color:#fff;text-decoration:none;padding:7px 18px;border-radius:999px;font-weight:500}</style>
+        <h1>\(esc(L.t("err.title", account.displayName)))</h1><p>\(esc(L.t("err.text")))<br>\(esc(ns.localizedDescription))</p>
+        <a href="\(esc(target))">\(esc(L.t("err.retry")))</a>
+        """
+        wv.loadHTMLString(html, baseURL: URL(string: target))
+    }
+
+    func webViewWebContentProcessDidTerminate(_ wv: WKWebView) { wv.reload() }
+
+    // MARK: fenêtres, boîtes de dialogue, caméra
+
+    func webView(_ wv: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction,
+                 windowFeatures: WKWindowFeatures) -> WKWebView? {
+        let url = action.request.url
+        if let url, url.scheme?.hasPrefix("http") == true, !account.isInternal(url), action.navigationType == .linkActivated {
+            NSWorkspace.shared.open(url); return nil
+        }
+        let isAuth = url?.host.map { Catalog.authHosts.contains($0) } ?? false
+        if windowFeatures.width != nil || windowFeatures.height != nil || url == nil || url?.scheme == "about" || isAuth {
+            return openPopup(configuration, windowFeatures)
+        }
+        if let url {
+            if account.isInternal(url) { wv.load(URLRequest(url: url)) } else { NSWorkspace.shared.open(url) }
+        }
+        return nil
+    }
+
+    private func openPopup(_ configuration: WKWebViewConfiguration, _ f: WKWindowFeatures) -> WKWebView {
+        let w = max(360, min(900, f.width?.doubleValue ?? 520)), h = max(420, min(900, f.height?.doubleValue ?? 680))
+        let pv = WKWebView(frame: NSRect(x: 0, y: 0, width: w, height: h), configuration: configuration)
+        pv.customUserAgent = Browser.userAgent
+        pv.uiDelegate = self
+        pv.navigationDelegate = self
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: w, height: h), styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
+        win.isReleasedWhenClosed = false
+        win.contentView = pv
+        win.title = account.displayName
+        win.updaterCenter()
+        win.makeKeyAndOrderFront(nil)
+        popups.append(win)
+        return pv
+    }
+
+    func webViewDidClose(_ wv: WKWebView) {
+        if let win = popups.first(where: { $0.contentView === wv }) { win.close(); popups.removeAll { $0 === win } }
+    }
+
+    func webView(_ wv: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo,
+                 type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        decisionHandler(UserDefaults.standard.bool(forKey: "allowMedia") ? .grant : .deny)
+    }
+
+    func webView(_ wv: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        let a = NSAlert(); a.messageText = message; a.addButton(withTitle: L.t("common.ok"))
+        a.runCenteredOnAppWindow(); completionHandler()
+    }
+
+    func webView(_ wv: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        let a = NSAlert(); a.messageText = message; a.addButton(withTitle: L.t("common.ok")); a.addButton(withTitle: L.t("common.cancel"))
+        completionHandler(a.runCenteredOnAppWindow() == .alertFirstButtonReturn)
+    }
+
+    func webView(_ wv: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping (String?) -> Void) {
+        let a = NSAlert(); a.messageText = prompt; a.addButton(withTitle: L.t("common.ok")); a.addButton(withTitle: L.t("common.cancel"))
+        let f = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24)); f.stringValue = defaultText ?? ""
+        a.accessoryView = f
+        completionHandler(a.runCenteredOnAppWindow() == .alertFirstButtonReturn ? f.stringValue : nil)
+    }
+
+    func webView(_ wv: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        let p = NSOpenPanel()
+        p.allowsMultipleSelection = parameters.allowsMultipleSelection
+        p.canChooseDirectories = parameters.allowsDirectories
+        let done: (NSApplication.ModalResponse) -> Void = { completionHandler($0 == .OK ? p.urls : nil) }
+        if let w = wv.window { p.beginSheetModal(for: w, completionHandler: done) } else { done(p.runModal()) }
+    }
+}

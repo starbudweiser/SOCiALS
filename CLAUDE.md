@@ -1,0 +1,11 @@
+# SOCiALS
+
+Application macOS (Swift, SwiftUI + AppKit + WebKit) : toutes les messageries et réseaux sociaux dans une fenêtre, une session isolée par compte.
+
+- Interface : suivre le design system Socle, section « Design Apple Stephan » (https://claude.ai/artifact/TkNj2Y6SQGZwT6EyME92Ah ; copie locale `/Volumes/SKYRIM/TOOLS/DESIGN/Socle/README.md`). Les maquettes validées (`maquettes/index.html`) font loi : l'appli doit leur être conforme à 100 %.
+- `Sources/Socle.swift`, `Updater.swift`, `UpdaterView.swift` sont recopiés par `build_app.sh` : ne pas les modifier ici.
+- Textes : une seule table dans `Sources/L10n.swift` (fr, en, es, it, quatre valeurs par clé) ; `tests/check_l10n.sh` la vérifie.
+- Données : `~/Library/Application Support/SOCiALS` (`SOCiALS DEV` pour l'édition de développement ; `SOCIALS_DATA_DIR` pour les essais).
+- Workflow : `DEV=1 ./build_app.sh` pour tester, `./build_app.sh` met à jour la version locale ; notarisation et push seulement sur demande.
+- Essais silencieux : voir README (`--silent`, `--capture`, `SOCIALS_DEMO=1`). Ne jamais lancer l'appli au premier plan pour un essai.
+- Présence par défaut : barre de menus seule (`LSUIElement`), icône en silhouette de couleur ; le menu s'ouvre par `statusItem.socleShow`, jamais `statusItem.menu`.
