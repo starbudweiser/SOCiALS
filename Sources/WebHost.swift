@@ -6,43 +6,84 @@ import UserNotifications
 import WebKit
 
 enum Browser {
-    /// Identité de Safari : certains services (Google, WhatsApp…) refusent les navigateurs intégrés qui ne s'annoncent pas comme tels.
-    static let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15"
+    /// Version de Safari installée sur ce Mac : Google et Meta recoupent l'identité annoncée avec les fonctions réellement
+    /// présentes dans le moteur, une version trop ancienne les rend méfiants.
+    static let safariVersion: String = {
+        if let u = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Safari"),
+           let v = Bundle(url: u)?.infoDictionary?["CFBundleShortVersionString"] as? String, !v.isEmpty { return v }
+        let o = ProcessInfo.processInfo.operatingSystemVersion
+        return "\(o.majorVersion).\(o.minorVersion)"
+    }()
+    /// Identité de Safari, telle que l'annonce le vrai Safari du Mac.
+    static let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/\(safariVersion) Safari/605.1.15"
     static var isDev: Bool { (Bundle.main.bundleIdentifier ?? "").hasSuffix(".dev") }
 
-    /// Pont page → appli : notifications (l'API `Notification` n'existe pas dans WKWebView) et état des autorisations.
-    static let bridgeScript = """
+    /// Monde JavaScript isolé du pont : `window.webkit.messageHandlers` n'existe que là, la page ne le voit pas
+    /// (c'est l'un des signes qui trahissent un navigateur intégré).
+    static let world = WKContentWorld.world(name: "socials")
+    private static let event = "sc" + UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(10)
+
+    /// Côté page : l'API `Notification` (absente de WKWebView), l'état des autorisations. Les fonctions de remplacement
+    /// se présentent comme des fonctions natives (nom, longueur, `toString`) et occupent la place des originales.
+    static let pageScript = """
     (function(){
-      if (window.__socials) return; window.__socials = true;
-      var post = function(m){ try { window.webkit.messageHandlers.socials.postMessage(m); } catch(e){} };
-      function N(title, opts){
+      var post = function(m){ try { window.dispatchEvent(new CustomEvent('\(event)', {detail: JSON.stringify(m)})); } catch(e){} };
+      var names = new WeakMap(), origToString = Function.prototype.toString;
+      var fts = function toString(){ var n = names.get(this); return n === undefined ? origToString.call(this) : 'function ' + n + '() { [native code] }'; };
+      names.set(fts, 'toString');
+      try { Object.defineProperty(Function.prototype, 'toString', {value: fts, writable: true, configurable: true, enumerable: false}); } catch(e){}
+      function nat(fn, name, len){
+        try { Object.defineProperty(fn, 'name', {value: name, configurable: true}); Object.defineProperty(fn, 'length', {value: len, configurable: true}); } catch(e){}
+        names.set(fn, name); return fn;
+      }
+      function note(title, opts){ opts = opts || {}; post({t:'notify', title:String(title), body:String(opts.body||''), tag:String(opts.tag||'')}); }
+      var N = nat(function Notification(title, opts){
         opts = opts || {};
         this.title = String(title); this.body = opts.body || ''; this.tag = opts.tag || ''; this.icon = opts.icon || ''; this.data = opts.data;
         this.onclick = null; this.onclose = null; this.onerror = null; this.onshow = null;
-        post({t:'notify', title:String(title), body:String(opts.body||''), tag:String(opts.tag||'')});
-      }
-      N.permission = 'granted'; N.maxActions = 0;
-      N.requestPermission = function(cb){ post({t:'perm'}); if (typeof cb === 'function') cb('granted'); return Promise.resolve('granted'); };
-      N.prototype.close = function(){}; N.prototype.addEventListener = function(){}; N.prototype.removeEventListener = function(){}; N.prototype.dispatchEvent = function(){ return true; };
-      try { Object.defineProperty(window, 'Notification', {value: N, configurable: true, writable: true}); } catch(e){ window.Notification = N; }
+        note(title, opts);
+      }, 'Notification', 1);
       try {
-        if (navigator.permissions && navigator.permissions.query) {
-          var q = navigator.permissions.query.bind(navigator.permissions);
-          navigator.permissions.query = function(d){
+        Object.defineProperty(N, 'permission', {get: nat(function(){ return 'granted'; }, 'get permission', 0), enumerable: true, configurable: true});
+        Object.defineProperty(N, 'maxActions', {get: nat(function(){ return 0; }, 'get maxActions', 0), enumerable: true, configurable: true});
+        Object.defineProperty(N, 'requestPermission', {value: nat(function requestPermission(cb){ post({t:'perm'}); if (typeof cb === 'function') cb('granted'); return Promise.resolve('granted'); }, 'requestPermission', 0), writable: true, enumerable: true, configurable: true});
+        N.prototype.close = nat(function close(){}, 'close', 0);
+        N.prototype.addEventListener = nat(function addEventListener(){}, 'addEventListener', 2);
+        N.prototype.removeEventListener = nat(function removeEventListener(){}, 'removeEventListener', 2);
+        N.prototype.dispatchEvent = nat(function dispatchEvent(){ return true; }, 'dispatchEvent', 1);
+        Object.defineProperty(window, 'Notification', {value: N, configurable: true, writable: true});
+      } catch(e){ window.Notification = N; }
+      try {
+        if (window.Permissions && Permissions.prototype.query) {
+          var q = Permissions.prototype.query;
+          Object.defineProperty(Permissions.prototype, 'query', {value: nat(function query(d){
             if (d && d.name === 'notifications') return Promise.resolve({state:'granted', onchange:null, addEventListener:function(){}, removeEventListener:function(){}});
-            return q(d);
-          };
+            return q.apply(this, arguments);
+          }, 'query', 1), writable: true, enumerable: true, configurable: true});
         }
       } catch(e){}
       try {
         if (window.ServiceWorkerRegistration && ServiceWorkerRegistration.prototype) {
-          ServiceWorkerRegistration.prototype.showNotification = function(title, opts){
-            opts = opts || {}; post({t:'notify', title:String(title), body:String(opts.body||''), tag:String(opts.tag||'')}); return Promise.resolve();
-          };
+          Object.defineProperty(ServiceWorkerRegistration.prototype, 'showNotification', {value: nat(function showNotification(title, opts){ note(title, opts); return Promise.resolve(); }, 'showNotification', 1), writable: true, enumerable: true, configurable: true});
         }
       } catch(e){}
     })();
     """
+
+    /// Côté monde isolé : relaie les messages de la page vers l'appli.
+    static let relayScript = """
+    window.addEventListener('\(event)', function(e){
+      try { window.webkit.messageHandlers.socials.postMessage(JSON.parse(e.detail)); } catch(x){}
+    }, true);
+    """
+
+    /// Branche le pont sur une configuration de vue.
+    @MainActor static func install(in cfg: WKWebViewConfiguration, handler: WKScriptMessageHandler) {
+        let ucc = cfg.userContentController
+        ucc.add(handler, contentWorld: world, name: "socials")
+        ucc.addUserScript(WKUserScript(source: pageScript, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
+        ucc.addUserScript(WKUserScript(source: relayScript, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: world))
+    }
 
     /// Adresse de la meilleure icône déclarée par la page (apple-touch-icon d'abord).
     static let iconScript = """
@@ -292,8 +333,7 @@ final class ServiceSession: NSObject, ObservableObject, WKNavigationDelegate, WK
         cfg.websiteDataStore = WKWebsiteDataStore(forIdentifier: account.id)
         cfg.preferences.isElementFullscreenEnabled = true
         cfg.mediaTypesRequiringUserActionForPlayback = []
-        cfg.userContentController.add(WeakHandler(self), name: "socials")
-        cfg.userContentController.addUserScript(WKUserScript(source: Browser.bridgeScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        Browser.install(in: cfg, handler: WeakHandler(self))
         let wv = WKWebView(frame: .zero, configuration: cfg)
         wv.customUserAgent = Browser.userAgent
         wv.navigationDelegate = self
@@ -330,6 +370,7 @@ final class ServiceSession: NSObject, ObservableObject, WKNavigationDelegate, WK
         wv.navigationDelegate = nil
         wv.uiDelegate = nil
         wv.configuration.userContentController.removeAllScriptMessageHandlers()
+        wv.configuration.userContentController.removeAllScriptMessageHandlers(from: Browser.world)
         wv.configuration.userContentController.removeAllUserScripts()
         wv.removeFromSuperview()
         popups.forEach { $0.close() }
