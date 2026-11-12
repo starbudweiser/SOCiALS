@@ -51,7 +51,7 @@ final class Presence: NSObject {
         let style = d.string(forKey: "badgeStyle") ?? "count"
         let n = model.totalUnread
         if let b = item?.button {
-            b.image = Self.silhouette(18, alpha: model.dnd ? 0.45 : 1)
+            b.image = Self.silhouette(22, alpha: model.dnd ? 0.45 : 1)
             let tint = NSColor.labelColor.withAlphaComponent(model.dnd ? 0.45 : 1)
             switch style {
             case "count" where n > 0:
@@ -155,16 +155,20 @@ final class Presence: NSObject {
 
     // MARK: silhouette en couleur (la bulle, sans carré de fond, détails découpés)
 
+    /// La bulle remplit presque toute la hauteur de l'image (le dessin de BubbleShape laisse de la marge dans sa grille de 64 :
+    /// il occupe x 8–56, y 8–57) ; l'image fait `size` points, la bulle `size − 2`.
     static func silhouette(_ size: CGFloat, alpha: CGFloat = 1) -> NSImage {
         let img = NSImage(size: NSSize(width: size, height: size), flipped: true) { rect in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
             ctx.setAlpha(alpha)
-            ctx.addPath(BubbleShape().path(in: rect).cgPath)
+            let k = (size - 2) / 49
+            let grid = CGRect(x: rect.midX - 32 * k, y: rect.midY - 32.5 * k, width: 64 * k, height: 64 * k)
+            ctx.addPath(BubbleShape().path(in: grid).cgPath)
             ctx.clip(using: .evenOdd)
             let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
                                colors: [NSColor(srgbRed: 0xb3 / 255, green: 0xa5 / 255, blue: 1, alpha: 1).cgColor, NSColor(srgbRed: 0x74 / 255, green: 0x61 / 255, blue: 0xf2 / 255, alpha: 1).cgColor] as CFArray,
                                locations: [0, 1])!
-            ctx.drawLinearGradient(g, start: CGPoint(x: rect.minX, y: rect.minY), end: CGPoint(x: rect.maxX, y: rect.maxY), options: [])
+            ctx.drawLinearGradient(g, start: CGPoint(x: grid.minX + 8 * k, y: grid.minY + 8 * k), end: CGPoint(x: grid.minX + 56 * k, y: grid.minY + 57 * k), options: [])
             return true
         }
         img.isTemplate = false

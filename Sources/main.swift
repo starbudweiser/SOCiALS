@@ -22,8 +22,8 @@ if let i = CommandLine.arguments.firstIndex(of: "--icon-test"), CommandLine.argu
             let text = dark ? NSColor.white : NSColor.black
             for (n, (alpha, label)) in [(1.0, ""), (1.0, " 12"), (0.45, " 12")].enumerated() {
                 let x = 20 + CGFloat(n) * 130, y = h - CGFloat(row) * 80 - 50
-                Presence.silhouette(18, alpha: alpha).draw(in: NSRect(x: x, y: y, width: 18, height: 18))
-                NSAttributedString(string: label, attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium), .foregroundColor: text.withAlphaComponent(alpha)]).draw(at: NSPoint(x: x + 18, y: y + 1))
+                Presence.silhouette(22, alpha: alpha).draw(in: NSRect(x: x, y: y - 2, width: 22, height: 22))
+                NSAttributedString(string: label, attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium), .foregroundColor: text.withAlphaComponent(alpha)]).draw(at: NSPoint(x: x + 22, y: y + 1))
             }
         }
         NSGraphicsContext.restoreGraphicsState()
