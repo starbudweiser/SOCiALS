@@ -9,17 +9,31 @@ struct AddSheet: View {
     @State private var label = ""
     @State private var urlText = ""
     @State private var nameText = ""
+    @State private var appURL: URL?
     @FocusState private var searchFocused: Bool
 
     private var tiles: [ServiceDef] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         var list = Catalog.all.filter { (cat == nil || $0.cat == cat) && (q.isEmpty || $0.name.lowercased().contains(q)) }
-        if cat == nil || cat == .other, q.isEmpty || L.t("add.custom").lowercased().contains(q) { list.append(Catalog.custom) }
+        if cat == nil || cat == .other {
+            if q.isEmpty || L.t("add.custom").lowercased().contains(q) { list.append(Catalog.custom) }
+            if q.isEmpty || L.t("add.customapp").lowercased().contains(q) { list.append(Catalog.customApp) }
+        }
         return list
+    }
+
+    private func title(_ d: ServiceDef) -> String {
+        d.key == "custom" ? L.t("add.custom") : d.key == "app" ? L.t("add.customapp") : d.name
+    }
+
+    /// Appli à lancer : celle choisie, sinon celle que le Mac a pour l'identifiant du service (Signal Desktop).
+    private func resolvedApp(_ s: ServiceDef) -> URL? {
+        appURL ?? s.bundleID.flatMap { AppLink.installed(bundleID: $0) }
     }
 
     private var canAdd: Bool {
         guard let s = selection else { return false }
+        if s.isApp { return s.key != "app" || appURL != nil }
         return !s.needsURL || AppModel.normalized(urlText) != nil
     }
 
@@ -27,7 +41,7 @@ struct AddSheet: View {
 
     private func add() {
         guard let s = selection, canAdd else { return }
-        model.add(def: s, label: label, url: s.needsURL ? urlText : nil, name: s.needsURL ? nameText : nil)
+        model.add(def: s, label: label, url: s.needsURL ? urlText : nil, name: s.needsURL ? nameText : nil, appURL: appURL)
         close()
     }
 
@@ -55,14 +69,14 @@ struct AddSheet: View {
         let on = selection?.key == d.key
         Button { selection = d } label: {
             VStack(spacing: 9) {
-                if d.key == "custom" {
-                    Image(systemName: "plus").font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.text2)
+                if d.key == "custom" || d.key == "app" {
+                    Image(systemName: d.key == "app" ? "macwindow" : "plus").font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.text2)
                         .frame(width: 44, height: 44)
                         .background(RoundedRectangle(cornerRadius: 44 * 0.27, style: .continuous).strokeBorder(Theme.fill2, lineWidth: 1.5))
                 } else {
                     ServiceTile(def: d, size: 44)
                 }
-                Text(d.key == "custom" ? L.t("add.custom") : d.name).font(.system(size: 12)).lineLimit(1)
+                Text(title(d)).font(.system(size: 12)).lineLimit(1)
             }
             .frame(maxWidth: .infinity).frame(height: 92)
             .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(on ? Color.accentColor.opacity(0.2) : Theme.fill))
@@ -70,8 +84,13 @@ struct AddSheet: View {
             .contentShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(d.key == "custom" ? L.t("add.custom") : d.name)
+        .accessibilityLabel(title(d))
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func appHint(_ s: ServiceDef) -> String {
+        if let u = resolvedApp(s) { return L.t("add.app.found", AppLink.displayName(at: u)) }
+        return s.key == "app" ? L.t("add.app.none") : L.t("add.app.missing", s.name)
     }
 
     private var sheet: some View {
@@ -100,6 +119,10 @@ struct AddSheet: View {
                     formRow(L.t("add.name"), nil, field($nameText, ""))
                     formRow(L.t("add.url"), L.t("add.url.hint"), field($urlText, "https://"))
                 }
+                if let s = selection, s.isApp {
+                    formRow(L.t("add.app"), appHint(s), Button(L.t("add.app.choose")) { if let u = AppLink.choose() { appURL = u } }
+                        .buttonStyle(CapsuleButtonStyle(height: 28)).font(.system(size: 12.5)))
+                }
                 formRow(L.t("add.label"), L.t("add.label.hint"), field($label, L.t("add.label.ph")))
             }
             .padding(.horizontal, 14).padding(.vertical, 12)
@@ -108,7 +131,7 @@ struct AddSheet: View {
             HStack(spacing: 10) {
                 Spacer()
                 Button(L.t("add.cancel")) { close() }.buttonStyle(CapsuleButtonStyle()).keyboardShortcut(.cancelAction)
-                Button(selection.map { L.t("add.confirm", $0.key == "custom" ? L.t("add.custom") : $0.name) } ?? L.t("add.confirm.none")) { add() }
+                Button(selection.map { L.t("add.confirm", title($0)) } ?? L.t("add.confirm.none")) { add() }
                     .buttonStyle(CapsuleButtonStyle(prominent: true)).keyboardShortcut(.defaultAction).disabled(!canAdd).opacity(canAdd ? 1 : 0.5)
             }
             .padding(.top, 18)
@@ -126,7 +149,12 @@ struct AddSheet: View {
             Scrim { close() }.ignoresSafeArea()
             sheet.padding(.top, 30)
         }
-        .onAppear { query = ""; cat = nil; selection = nil; label = ""; urlText = ""; nameText = ""; searchFocused = true }
+        .onAppear { query = ""; cat = nil; selection = nil; label = ""; urlText = ""; nameText = ""; appURL = nil; searchFocused = true }
+        .onChange(of: selection?.key) { _, _ in appURL = nil }
+        .task {
+            // essais sans clic : SOCIALS_ADD_SELECT=<clé du service> présélectionne sa pastille
+            if let k = ProcessInfo.processInfo.environment["SOCIALS_ADD_SELECT"] { selection = Catalog.all.first { $0.key == k } ?? (k == "app" ? Catalog.customApp : nil) }
+        }
     }
 }
 

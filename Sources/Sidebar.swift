@@ -78,6 +78,7 @@ struct SidebarRow: View {
                 .foregroundStyle(awake ? Color.primary : Theme.text2)
             Spacer(minLength: 4)
             if session.unread > 0 { CountBadge(count: session.unread) }
+            else if session.isApp { if session.running { Circle().fill(Theme.green).frame(width: 6, height: 6).padding(.trailing, 3) } }
             else if !awake { Image(systemName: "moon").font(.system(size: 12)).foregroundStyle(Theme.text3) }
         }
         .padding(.horizontal, 10)
@@ -85,7 +86,7 @@ struct SidebarRow: View {
         .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(selected ? Theme.fill2 : hover ? Theme.fill : .clear))
         .contentShape(Rectangle())
         .onHover { hover = $0 }
-        .onTapGesture { model.select(account.id) }
+        .onTapGesture { model.select(account.id, launch: true) }
         .draggable(account.id.uuidString)
         .dropDestination(for: String.self) { items, _ in
             if let s = items.first, let id = UUID(uuidString: s) { model.move(id, before: account.id) }
@@ -106,6 +107,28 @@ struct AccountMenu: View {
     let account: Account
 
     var body: some View {
+        if account.isApp { appMenu } else { webMenu }
+    }
+
+    @ViewBuilder private var appMenu: some View {
+        Button(L.t("ctx.openapp")) { session.launchApp() }
+        Button(L.t("ctx.reveal")) { if let u = AppLink.url(for: account) { NSWorkspace.shared.activateFileViewerSelecting([u]) } }
+        Button(L.t("ctx.chooseapp")) { session.chooseApp() }
+        Divider()
+        Button(L.t("ctx.rename")) {
+            if let name = Dialogs.rename(current: account.label, account: account) { model.update(account.id) { $0.label = name } }
+        }
+        Button(L.t("ctx.up")) { model.nudge(account.id, up: true) }
+        Button(L.t("ctx.down")) { model.nudge(account.id, up: false) }
+        Divider()
+        Button(L.t("ctx.remove")) {
+            if Dialogs.confirm(title: L.t("svc.remove.title", account.displayName), text: L.t("app.remove.text"), button: L.t("svc.remove.confirm")) {
+                model.remove(account.id)
+            }
+        }
+    }
+
+    @ViewBuilder private var webMenu: some View {
         Button(L.t("ctx.reload")) { session.reload() }
         if session.isLoaded { Button(L.t("ctx.sleep")) { session.hibernate() } } else { Button(L.t("ctx.wake")) { session.wake() } }
         Toggle(L.t("ctx.notifs"), isOn: Binding(get: { account.notifications }, set: { v in model.update(account.id) { $0.notifications = v } }))
@@ -169,6 +192,9 @@ struct RailItem: View {
         ZStack(alignment: .topTrailing) {
             ServiceTile(account: account, icon: session.icon, size: 28).opacity(session.appearsLoaded ? 1 : 0.5)
                 .frame(width: 48, height: 36)
+            if session.isApp, session.running {
+                Circle().fill(Theme.green).frame(width: 6, height: 6).offset(x: -4, y: 28)
+            }
             if session.unread > 0 {
                 Text(session.unread > 99 ? "99+" : "\(session.unread)")
                     .font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundStyle(.white)
@@ -182,7 +208,7 @@ struct RailItem: View {
         .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(selected ? Theme.fill2 : hover ? Theme.fill : .clear))
         .contentShape(Rectangle())
         .onHover { hover = $0 }
-        .onTapGesture { model.select(account.id) }
+        .onTapGesture { model.select(account.id, launch: true) }
         .draggable(account.id.uuidString)
         .dropDestination(for: String.self) { items, _ in
             if let s = items.first, let id = UUID(uuidString: s) { model.move(id, before: account.id) }

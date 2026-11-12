@@ -188,11 +188,13 @@ private struct ServicesTab: View {
                                 ServiceTile(account: a, icon: model.sessions[a.id]?.icon, size: 22)
                                 (Text(a.displayName) + Text(a.label.isEmpty ? "" : " · \(a.label)").foregroundColor(Theme.text2)).font(.system(size: 13)).lineLimit(1)
                                 Spacer(minLength: 8)
-                                Text(L.t("ctx.notifs")).font(.system(size: 12)).foregroundStyle(Theme.text2)
-                                Toggle("", isOn: Binding(get: { a.notifications }, set: { v in model.update(a.id) { $0.notifications = v } }))
-                                    .labelsHidden().toggleStyle(.switch).tint(Theme.green)
+                                if !a.isApp {
+                                    Text(L.t("ctx.notifs")).font(.system(size: 12)).foregroundStyle(Theme.text2)
+                                    Toggle("", isOn: Binding(get: { a.notifications }, set: { v in model.update(a.id) { $0.notifications = v } }))
+                                        .labelsHidden().toggleStyle(.switch).tint(Theme.green)
+                                }
                                 IconButton(symbol: "trash", size: 28, help: L.t("ctx.remove")) {
-                                    if Dialogs.confirm(title: L.t("svc.remove.title", a.displayName), text: L.t("svc.remove.text"), button: L.t("svc.remove.confirm")) { model.remove(a.id) }
+                                    if Dialogs.confirm(title: L.t("svc.remove.title", a.displayName), text: L.t(a.isApp ? "app.remove.text" : "svc.remove.text"), button: L.t("svc.remove.confirm")) { model.remove(a.id) }
                                 }
                             }
                         }
@@ -280,7 +282,7 @@ private struct PerfTab: View {
                     if model.ordered.isEmpty { SRow { Text(L.t("svc.empty")).font(.system(size: 13)).foregroundStyle(Theme.text2); Spacer() } }
                     ScrollView(.vertical, showsIndicators: true) {
                         VStack(spacing: 0) {
-                            ForEach(Array(model.ordered.enumerated()), id: \.element.id) { i, a in
+                            ForEach(Array(model.ordered.filter { !$0.isApp }.enumerated()), id: \.element.id) { i, a in
                                 if i > 0 { SDivider() }
                                 memRow(a)
                             }

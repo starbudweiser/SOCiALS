@@ -113,6 +113,23 @@ enum L {
         "ren.text": ["Le libellé aide à distinguer deux comptes du même service.", "The label helps tell two accounts of the same service apart.",
                      "La etiqueta ayuda a distinguir dos cuentas del mismo servicio.", "L'etichetta aiuta a distinguere due account dello stesso servizio."],
 
+        // — applications externes (Signal Desktop, etc.)
+        "add.customapp": ["Autre application", "Other app", "Otra aplicación", "Altra app"],
+        "add.app": ["Application", "App", "Aplicación", "App"],
+        "add.app.choose": ["Choisir…", "Choose…", "Elegir…", "Scegli…"],
+        "add.app.none": ["Aucune application choisie.", "No app chosen.", "Ninguna aplicación elegida.", "Nessuna app scelta."],
+        "add.app.found": ["Trouvée : %@", "Found: %@", "Encontrada: %@", "Trovata: %@"],
+        "add.app.missing": ["%@ est introuvable sur ce Mac. Choisissez-la, ou installez-la ensuite.", "%@ wasn't found on this Mac. Choose it, or install it later.", "No se encuentra %@ en este Mac. Elíjala o instálela más tarde.", "%@ non è presente su questo Mac. Sceglila oppure installala più tardi."],
+        "add.app.panel": ["Choisissez l'application à ouvrir depuis SOCiALS.", "Choose the app to open from SOCiALS.", "Elija la aplicación que se abrirá desde SOCiALS.", "Scegli l'app da aprire da SOCiALS."],
+        "app.open": ["Ouvrir %@", "Open %@", "Abrir %@", "Apri %@"],
+        "app.text": ["%@ s'ouvre dans sa propre fenêtre. SOCiALS la lance ou la met au premier plan, mais n'affiche pas son contenu ici.", "%@ opens in its own window. SOCiALS launches it or brings it to the front, but doesn't show its content here.", "%@ se abre en su propia ventana. SOCiALS la abre o la pone en primer plano, pero no muestra su contenido aquí.", "%@ si apre nella sua finestra. SOCiALS la avvia o la porta in primo piano, ma non ne mostra qui il contenuto."],
+        "app.missing.text": ["%@ est introuvable. Elle a peut-être été déplacée ou supprimée : choisissez-la de nouveau.", "%@ can't be found. It may have been moved or deleted: choose it again.", "No se encuentra %@. Puede que se haya movido o eliminado: elíjala de nuevo.", "%@ non è stata trovata. Potrebbe essere stata spostata o eliminata: scegli di nuovo l'app."],
+        "app.running": ["En cours d'exécution", "Running", "En ejecución", "In esecuzione"],
+        "app.closed": ["Fermée", "Not running", "Cerrada", "Chiusa"],
+        "app.remove.text": ["L'application n'est pas désinstallée : seul son raccourci est retiré de SOCiALS.", "The app isn't uninstalled: only its shortcut is removed from SOCiALS.", "La aplicación no se desinstala: solo se quita su acceso directo de SOCiALS.", "L'app non viene disinstallata: viene rimosso solo il suo collegamento da SOCiALS."],
+        "ctx.openapp": ["Ouvrir l'application", "Open app", "Abrir la aplicación", "Apri l'app"],
+        "ctx.reveal": ["Afficher dans le Finder", "Show in Finder", "Mostrar en el Finder", "Mostra nel Finder"],
+        "ctx.chooseapp": ["Changer d'application…", "Change app…", "Cambiar de aplicación…", "Cambia app…"],
         // — feuille « Ajouter un service »
         "add.title": ["Ajouter un service", "Add a service", "Añadir un servicio", "Aggiungi un servizio"],
         "add.sub": ["Chaque compte garde sa propre session, séparée des autres. Ajoutez-en autant que vous voulez.",

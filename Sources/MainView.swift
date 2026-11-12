@@ -79,21 +79,27 @@ struct SessionBar: View {
     }
 
     private var subtitle: String {
+        if account.isApp {
+            let s = session.running ? L.t("app.running") : L.t("app.closed")
+            return account.label.isEmpty ? s : "\(account.label) · \(s)"
+        }
         let h = session.isLoaded ? session.host : L.t("status.sleeping")
         return account.label.isEmpty ? h : "\(account.label) · \(h)"
     }
 
     var body: some View {
         HStack(spacing: 12) {
-            HStack(spacing: 0) {
-                nav("chevron.left", L.t("tb.back"), enabled: session.canGoBack) { session.back() }
-                nav("chevron.right", L.t("tb.forward"), enabled: session.canGoForward) { session.forward() }
-                nav(session.isLoading ? "xmark" : "arrow.clockwise", session.isLoading ? L.t("tb.stop") : L.t("tb.reload"), enabled: true) {
-                    session.isLoading ? session.stop() : session.reload()
+            if !account.isApp {
+                HStack(spacing: 0) {
+                    nav("chevron.left", L.t("tb.back"), enabled: session.canGoBack) { session.back() }
+                    nav("chevron.right", L.t("tb.forward"), enabled: session.canGoForward) { session.forward() }
+                    nav(session.isLoading ? "xmark" : "arrow.clockwise", session.isLoading ? L.t("tb.stop") : L.t("tb.reload"), enabled: true) {
+                        session.isLoading ? session.stop() : session.reload()
+                    }
                 }
+                .padding(.horizontal, 3)
+                .pill()
             }
-            .padding(.horizontal, 3)
-            .pill()
             HStack(spacing: 10) {
                 ServiceTile(account: account, icon: session.icon, size: 26)
                 VStack(alignment: .leading, spacing: 0) {
@@ -118,7 +124,7 @@ struct QuickSwitcher: View {
         return model.ordered.filter { q.isEmpty || $0.displayName.lowercased().contains(q) || $0.label.lowercased().contains(q) }
     }
 
-    private func pick(_ a: Account) { model.select(a.id); model.showQuick = false }
+    private func pick(_ a: Account) { model.select(a.id, launch: true); model.showQuick = false }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -172,7 +178,9 @@ struct ContentArea: View {
                 EmptyState(model: model)
             } else {
                 WebContainer(model: model)
-                if let s = model.selected { LoadingBar(session: s) }
+                if let s = model.selected {
+                    if s.isApp { AppLauncherPanel(session: s) } else { LoadingBar(session: s) }
+                }
             }
         }
     }

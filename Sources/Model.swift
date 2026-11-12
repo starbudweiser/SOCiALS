@@ -142,15 +142,17 @@ final class AppModel: ObservableObject {
 
     // MARK: sélection
 
-    func select(_ id: UUID) {
+    /// `launch` : choix volontaire de l'utilisateur (clic, ⌘K, ⌘chiffre) ; une application externe est alors lancée ou mise au premier plan.
+    func select(_ id: UUID, launch: Bool = false) {
         guard let s = sessions[id] else { return }
         selectedID = id
         s.lastActive = Date()
         s.wake()
+        if launch, s.isApp { s.launchApp() }
         scheduleSave()
     }
 
-    func selectIndex(_ n: Int) { let o = ordered; if o.indices.contains(n) { select(o[n].id) } }
+    func selectIndex(_ n: Int) { let o = ordered; if o.indices.contains(n) { select(o[n].id, launch: true) } }
     func selectNext(_ delta: Int) {
         let o = ordered
         guard !o.isEmpty else { return }
@@ -161,9 +163,15 @@ final class AppModel: ObservableObject {
     // MARK: comptes
 
     @discardableResult
-    func add(def: ServiceDef, label: String, url: String?, name: String?) -> Account {
+    func add(def: ServiceDef, label: String, url: String?, name: String?, appURL: URL? = nil) -> Account {
         var a = Account(key: def.key, label: label.trimmingCharacters(in: .whitespaces), url: Self.normalized(url), name: name?.trimmingCharacters(in: .whitespaces))
         if def.needsURL, (a.name ?? "").isEmpty { a.name = URL(string: a.url ?? "")?.host?.replacingOccurrences(of: "www.", with: "") ?? "Site" }
+        if def.isApp {
+            let found = appURL ?? def.bundleID.flatMap { AppLink.installed(bundleID: $0) }
+            a.appPath = found?.path
+            a.bundleID = found.flatMap { AppLink.bundleID(at: $0) } ?? def.bundleID
+            if def.key == "app" { a.name = found.map { AppLink.displayName(at: $0) } ?? "App" }
+        }
         accounts.append(a)
         makeSession(a)
         select(a.id)
@@ -184,7 +192,7 @@ final class AppModel: ObservableObject {
         s.hibernate()
         sessions[id] = nil
         accounts.removeAll { $0.id == id }
-        Task { try? await Task.sleep(nanoseconds: 600_000_000); try? await WKWebsiteDataStore.remove(forIdentifier: id) }
+        if !s.isApp { Task { try? await Task.sleep(nanoseconds: 600_000_000); try? await WKWebsiteDataStore.remove(forIdentifier: id) } }
         if wasSelected { selectedID = ordered.first?.id; selected?.wake() }
         structureTick += 1
         recount()

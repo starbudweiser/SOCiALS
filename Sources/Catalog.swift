@@ -18,6 +18,9 @@ struct ServiceDef: Identifiable {
     /// Suffixes de domaine ouverts dans la fenêtre du service (le reste s'ouvre dans le navigateur).
     var hosts: [String] = []
     var needsURL = false
+    /// Application externe : le service est un raccourci qui lance une appli du Mac (pas de site à charger).
+    var isApp = false
+    var bundleID: String? = nil
     var id: String { key }
 }
 
@@ -29,6 +32,8 @@ enum Catalog {
         ServiceDef(key: "tg", name: "Telegram", url: "https://web.telegram.org/a/", cat: .messaging, colors: ["#2aabee"], glyph: "T", hosts: ["telegram.org", "t.me"]),
         ServiceDef(key: "gm", name: "Google Messages", url: "https://messages.google.com/web", cat: .messaging, colors: ["#1a73e8"], glyph: "G", hosts: ["google.com"]),
         ServiceDef(key: "sk", name: "Skype", url: "https://web.skype.com", cat: .messaging, colors: ["#00aff0"], glyph: "S", hosts: ["skype.com", "live.com", "microsoft.com"]),
+        // Signal n'a pas de version web : raccourci vers Signal Desktop.
+        ServiceDef(key: "sg", name: "Signal", url: "", cat: .messaging, colors: ["#3a76f0"], glyph: "S", isApp: true, bundleID: "org.whispersystems.signal-desktop"),
         // réseaux
         ServiceDef(key: "ig", name: "Instagram", url: "https://www.instagram.com", cat: .social, colors: ["#fdc468", "#fa7e1e", "#d62976", "#962fbf", "#4f5bd5"], glyph: "I", hosts: ["instagram.com", "facebook.com", "cdninstagram.com", "fbcdn.net"]),
         ServiceDef(key: "fb", name: "Facebook", url: "https://www.facebook.com", cat: .social, colors: ["#1877f2"], glyph: "f", hosts: ["facebook.com", "fbcdn.net", "messenger.com"]),
@@ -56,6 +61,9 @@ enum Catalog {
     /// Site libre : l'adresse est saisie par l'utilisateur.
     static let custom = ServiceDef(key: "custom", name: "", url: "", cat: .other, colors: ["#8e8e93"], glyph: "+", needsURL: true)
 
+    /// Application libre : l'utilisateur choisit une appli du Mac.
+    static let customApp = ServiceDef(key: "app", name: "", url: "", cat: .other, colors: ["#8e8e93"], glyph: "+", isApp: true)
+
     static func def(_ key: String) -> ServiceDef? { all.first { $0.key == key } }
 
     /// Fournisseurs d'identification : toujours ouverts dans la fenêtre du service, pour que la connexion aboutisse.
@@ -75,6 +83,9 @@ struct Account: Codable, Identifiable, Equatable {
     /// Le service a demandé l'autorisation d'envoyer des notifications : il reste éveillé si la préférence le demande.
     var wantsNotifications = false
     var lastURL: String?
+    /// Application externe : emplacement choisi et identifiant (sert à la retrouver si elle a été déplacée).
+    var appPath: String?
+    var bundleID: String?
 
     init(key: String, label: String = "", url: String? = nil, name: String? = nil) {
         self.key = key; self.label = label; self.url = url; self.name = name
@@ -90,9 +101,12 @@ struct Account: Codable, Identifiable, Equatable {
         notifications = try c.decodeIfPresent(Bool.self, forKey: .notifications) ?? true
         wantsNotifications = try c.decodeIfPresent(Bool.self, forKey: .wantsNotifications) ?? false
         lastURL = try c.decodeIfPresent(String.self, forKey: .lastURL)
+        appPath = try c.decodeIfPresent(String.self, forKey: .appPath)
+        bundleID = try c.decodeIfPresent(String.self, forKey: .bundleID)
     }
 
     var def: ServiceDef? { Catalog.def(key) }
+    var isApp: Bool { key == "app" || def?.isApp == true }
     var displayName: String { name ?? def?.name ?? key }
     var category: Category { def?.cat ?? .other }
     var startURL: URL { URL(string: url ?? def?.url ?? "") ?? URL(string: "about:blank")! }

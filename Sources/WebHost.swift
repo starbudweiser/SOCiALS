@@ -212,6 +212,10 @@ final class ServiceSession: NSObject, ObservableObject, WKNavigationDelegate, WK
     @Published var isLoading = false
     @Published var progress = 0.0
     @Published var icon: NSImage?
+    /// Application externe : emplacement trouvé, et état (lancée ou non).
+    @Published private(set) var appURL: URL?
+    @Published private(set) var running = false
+    private var appObservers: [NSObjectProtocol] = []
 
     var lastActive = Date()
     /// Structure modifiée (vue créée ou détruite).
@@ -227,23 +231,63 @@ final class ServiceSession: NSObject, ObservableObject, WKNavigationDelegate, WK
     var isLoaded: Bool { webView != nil }
     /// Mode démonstration : l'aspect « éveillé » sans vue réelle.
     var demoAwake = false
-    var appearsLoaded: Bool { webView != nil || demoAwake }
+    var appearsLoaded: Bool { account.isApp || webView != nil || demoAwake }
+    var isApp: Bool { account.isApp }
     private var iconKey: String { account.key == "custom" ? account.id.uuidString : account.key }
 
     init(account: Account) {
         self.id = account.id
         self.account = account
         super.init()
-        icon = IconCache.image(for: iconKey)
-        host = (account.lastURL.flatMap(URL.init(string:)) ?? account.startURL).host ?? ""
+        if account.isApp {
+            refreshApp()
+            let c = NSWorkspace.shared.notificationCenter
+            for n in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+                appObservers.append(c.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.refreshApp() } })
+            }
+        } else {
+            icon = IconCache.image(for: iconKey)
+            host = (account.lastURL.flatMap(URL.init(string:)) ?? account.startURL).host ?? ""
+        }
     }
 
-    func update(_ a: Account) { account = a }
+    deinit { appObservers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) } }
+
+    func update(_ a: Account) {
+        account = a
+        if a.isApp { refreshApp() }
+        objectWillChange.send()
+    }
+
+    // MARK: application externe
+
+    /// Retrouve l'appli, son icône et son état ; ne publie que ce qui a changé.
+    func refreshApp() {
+        guard account.isApp else { return }
+        let url = AppLink.url(for: account)
+        if url != appURL { appURL = url; icon = url.map { AppLink.icon(at: $0) } }
+        let id = url.flatMap { AppLink.bundleID(at: $0) } ?? account.bundleID ?? account.def?.bundleID
+        let r = AppLink.isRunning(bundleID: id)
+        if r != running { running = r }
+    }
+
+    func launchApp() { AppLink.launch(account) }
+
+    /// Choix d'une autre appli (appli introuvable, ou changement de version installée).
+    func chooseApp() {
+        guard account.isApp, let u = AppLink.choose() else { return }
+        account.appPath = u.path
+        account.bundleID = AppLink.bundleID(at: u)
+        if account.key == "app" { account.name = AppLink.displayName(at: u) }
+        refreshApp()
+        onAccountChange?()
+        objectWillChange.send()
+    }
 
     // MARK: veille et réveil
 
     func wake() {
-        guard webView == nil else { return }
+        guard !account.isApp, webView == nil else { return }
         let cfg = WKWebViewConfiguration()
         cfg.websiteDataStore = WKWebsiteDataStore(forIdentifier: account.id)
         cfg.preferences.isElementFullscreenEnabled = true
@@ -305,7 +349,9 @@ final class ServiceSession: NSObject, ObservableObject, WKNavigationDelegate, WK
 
     // MARK: actions
 
-    func reload() { if webView == nil { wake() } else { webView?.reload() } }
+    func reload() {
+        if account.isApp { launchApp() } else if webView == nil { wake() } else { webView?.reload() }
+    }
     func stop() { webView?.stopLoading() }
     func back() { webView?.goBack() }
     func forward() { webView?.goForward() }
@@ -313,6 +359,7 @@ final class ServiceSession: NSObject, ObservableObject, WKNavigationDelegate, WK
 
     /// Efface cookies et données du compte (déconnexion) ; la vue est recréée au besoin.
     func eraseData() async {
+        guard !account.isApp else { return }
         hibernate()
         try? await WKWebsiteDataStore.remove(forIdentifier: account.id)
         account.lastURL = nil

@@ -80,10 +80,13 @@ struct ServiceTile: View {
     var name: String = ""
     var icon: NSImage?
     var size: CGFloat
+    /// Icône d'une appli du Mac : elle a une marge transparente autour du dessin, qu'on agrandit pour remplir la pastille.
+    var padded = false
 
     init(def: ServiceDef, size: CGFloat) { self.def = def; self.size = size; self.name = def.name }
     init(account: Account, icon: NSImage?, size: CGFloat) {
         self.def = account.def; self.name = account.displayName; self.icon = icon; self.size = size
+        self.padded = account.isApp && icon != nil
     }
 
     private var colors: [Color] {
@@ -100,7 +103,7 @@ struct ServiceTile: View {
     var body: some View {
         ZStack {
             if let icon {
-                Image(nsImage: icon).resizable().interpolation(.high)
+                Image(nsImage: icon).resizable().interpolation(.high).scaleEffect(padded ? 1.24 : 1)
             } else {
                 Rectangle().fill(colors.count == 1 ? AnyShapeStyle(colors[0]) : AnyShapeStyle(LinearGradient(colors: colors, startPoint: .bottomLeading, endPoint: .topTrailing)))
                 Text(glyph)
@@ -110,7 +113,7 @@ struct ServiceTile: View {
             }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.27, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: size * (padded ? 0.225 : 0.27), style: .continuous))
     }
 }
 
