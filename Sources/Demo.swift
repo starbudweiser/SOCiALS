@@ -15,8 +15,36 @@ enum DemoMode {
         return a[i + 1]
     }
 
+    /// `--people <état>` : écran de la vue Personnes posé sur une liste fictive (list, later, merge, goto, intro, calm ; voir `PeopleStore.loadDemo`).
+    static var peopleState: String? {
+        let a = CommandLine.arguments
+        guard let i = a.firstIndex(of: "--people"), a.indices.contains(i + 1) else { return nil }
+        return a[i + 1]
+    }
+    /// `--people-ingest "Nom|clé|texte"` (autant de fois que voulu) : simule une notification reçue par le compte de cette clé.
+    static var peopleIngests: [String] {
+        let a = CommandLine.arguments
+        return a.indices.compactMap { a[$0] == "--people-ingest" && a.indices.contains($0 + 1) ? a[$0 + 1] : nil }
+    }
+    /// `--people-bridge` : essai de bout en bout du pont de notifications avec une page de démonstration (capture, avatar, rejeu du clic).
+    static var bridge: Bool { CommandLine.arguments.contains("--people-bridge") }
+    /// Le mot cherché dans la palette ⌘K en démonstration (G5).
+    static var quickQuery: String? { peopleState == "goto" ? "ma" : nil }
+
+    /// La personne ouverte par chaque état de la maquette : Léa Martin, avec le compte du dernier message.
+    @MainActor static func pickPerson(_ m: AppModel, _ state: String) {
+        guard ["list", "later", "merge", "goto"].contains(state), let p = PeopleStore.shared.people.first(where: { $0.displayName == "Léa Martin" }) else { return }
+        m.currentPersonID = p.id
+    }
+
     static func file() -> StoreFile {
         func a(_ k: String, _ l: String = "") -> Account { var x = Account(key: k, label: l); x.wantsNotifications = false; return x }
+        if peopleState != nil || bridge {
+            // la liste des comptes des maquettes de la vue Personnes : W M I T S D G
+            let list = bridge ? [a("wa"), a("ms")] : [a("wa"), a("ms"), a("ig"), a("tg"), a("sl"), a("dc"), a("gl")]
+            let state = peopleState ?? ""
+            return StoreFile(accounts: list, selected: ["intro", "calm"].contains(state) ? nil : list[0].id)
+        }
         if let state = feedState {
             // liste des maquettes du fil : Instagram choisi ; en « balance », X est fermé et LinkedIn libre (maquette F6)
             var ig = a("ig"), x = a("x"), li = a("li")
@@ -33,6 +61,12 @@ enum DemoMode {
 
     /// Non lus et veilles de la maquette : Threads et Discord dorment.
     @MainActor static func decorate(_ m: AppModel) {
+        if peopleState != nil || bridge {
+            // vue Personnes : points rouges sur WhatsApp, Messenger et Slack (G1), aucun quand tout est calme
+            let quiet = bridge || ["intro", "calm"].contains(peopleState ?? "")
+            for a in m.accounts { m.sessions[a.id]?.unread = quiet ? 0 : ["wa": 3, "ms": 1, "sl": 3][a.key] ?? 0; m.sessions[a.id]?.demoAwake = true }
+            return
+        }
         let unread: [String: Int] = ["wa": 3, "ms": 5, "tg": 2]
         for a in m.accounts {
             guard let s = m.sessions[a.id] else { continue }
@@ -49,9 +83,29 @@ enum DemoContent {
     /// Contenu fictif du service sélectionné en démonstration (messagerie sombre pour WhatsApp, fil clair pour Instagram).
     static func html(for key: String) -> String? {
         guard DemoMode.enabled else { return nil }
+        if DemoMode.bridge, key == "wa" { return bridge }
         if key == "ig" { return ["minute", "done", "run"].contains(DemoMode.feedState ?? "") || DemoMode.feedState == nil ? feed : chat }
         return chat
     }
+
+    /// Essai du pont : une page qui envoie quatre notifications (icône en `data:`, icône en `blob:`, titre égal au nom du service, écouteur `click`),
+    /// dont le clic change le texte de la page.
+    private static let bridge = """
+    <!doctype html><meta charset="utf-8"><style>body{font:14px -apple-system,sans-serif;background:#0b141a;color:#e9edef;padding:30px}#s{font-size:22px;margin-top:16px}</style>
+    <h2>Pont de notifications (essai)</h2><div id="s">En attente</div><pre id="d"></pre>
+    <script>
+    function av(c,t,cb){var k=document.createElement('canvas');k.width=k.height=96;var x=k.getContext('2d');x.fillStyle=c;x.fillRect(0,0,96,96);x.fillStyle='#fff';x.font='bold 44px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(t,48,52);cb(k);}
+    function fire(name,body,icon,tag){var n=new Notification(name,{body:body,icon:icon,tag:tag});n.onclick=function(){document.getElementById('s').textContent='clic rejoué : '+name;};}
+    setTimeout(function(){document.getElementById('d').textContent=JSON.stringify({ts:String(Notification.prototype.addEventListener),name:Notification.prototype.addEventListener.name,len:Notification.prototype.addEventListener.length,
+      leak:Object.getOwnPropertyNames(window).filter(function(k){return /^(sc|sr)[0-9a-f]{10}$/i.test(k)||['table','order','seq','lst','_fetch','note','linkOf'].indexOf(k)>=0;}),webkit:!!(window.webkit&&window.webkit.messageHandlers)});},300);
+    setTimeout(function(){av('#7a5af8','LM',function(k){fire('Léa Martin','On se retrouve à 19 h ?',k.toDataURL('image/png'),'a');});},700);
+    setTimeout(function(){av('#0ea5a4','KB',function(k){k.toBlob(function(b){fire('Karim Benali','Tu passes à quelle heure ?',URL.createObjectURL(b),'b');});});},1200);
+    setTimeout(function(){new Notification('WhatsApp',{body:'sans auteur : ignoré'});},1500);
+    setTimeout(function(){document.title='(3) WhatsApp';},2200);
+    setTimeout(function(){document.title='WhatsApp';},5200);        // le compteur du service revient à zéro : « lu »
+    setTimeout(function(){var n=new Notification('Équipe Atlas',{body:'Sophie : la démo est prête'});n.addEventListener('click',function(){document.getElementById('s').textContent='écouteur click : Équipe Atlas';});},1700);
+    </script>
+    """
 
     private static let chat = """
     <!doctype html><meta charset="utf-8"><style>

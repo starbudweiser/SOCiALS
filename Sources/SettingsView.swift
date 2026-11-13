@@ -1,12 +1,12 @@
-// SOCiALS — réglages (maquette 5) : Général, Services, Alertes, Performances, Vie privée.
+// SOCiALS — réglages (maquette 5) : Général, Personnes, Équilibre, Services, Alertes, Performances, Vie privée.
 import Combine
 import ServiceManagement
 import SwiftUI
 
 private enum SettingsTab: Int, CaseIterable {
-    case general, balance, services, alerts, perf, privacy
-    var symbol: String { ["slider.horizontal.3", "timer", "square.grid.2x2", "bell", "cpu", "lock"][rawValue] }
-    var titleKey: String { ["set.tab.general", "set.tab.balance", "set.tab.services", "set.tab.alerts", "set.tab.perf", "set.tab.privacy"][rawValue] }
+    case general, people, balance, services, alerts, perf, privacy
+    var symbol: String { ["slider.horizontal.3", "person.2", "timer", "square.grid.2x2", "bell", "cpu", "lock"][rawValue] }
+    var titleKey: String { ["set.tab.general", "set.tab.people", "set.tab.balance", "set.tab.services", "set.tab.alerts", "set.tab.perf", "set.tab.privacy"][rawValue] }
 }
 
 /// Onglet affiché par les réglages : `showSettings(tab:)` le change aussi quand la fenêtre est déjà ouverte.
@@ -14,6 +14,7 @@ private enum SettingsTab: Int, CaseIterable {
 final class SettingsNav: ObservableObject {
     static let shared = SettingsNav()
     static let balance = SettingsTab.balance.rawValue
+    static let people = SettingsTab.people.rawValue
     @Published var tab = 0
 }
 
@@ -100,6 +101,7 @@ struct SettingsView: View {
             Group {
                 switch SettingsTab(rawValue: tab) ?? .general {
                 case .general: GeneralTab()
+                case .people: PeopleTab(model: model)
                 case .balance: BalanceTab(model: model)
                 case .services: ServicesTab(model: model)
                 case .alerts: AlertsTab(model: model)
@@ -109,7 +111,7 @@ struct SettingsView: View {
             }
             .padding(.init(top: 20, leading: 20, bottom: 22, trailing: 20))
         }
-        .frame(width: 620)
+        .frame(width: 680)
         .fixedSize(horizontal: false, vertical: true)
         .background(GeometryReader { Color.clear.preference(key: SettingsHeightKey.self, value: $0.size.height) })
         .onPreferenceChange(SettingsHeightKey.self) { h in AppDelegate.shared?.fitSettings(height: h) }
@@ -126,6 +128,7 @@ private struct GeneralTab: View {
     @AppStorage("badgeStyle") private var badge = "count"
     @AppStorage("lang") private var lang = "auto"
     @AppStorage("autoUpdate") private var autoUpdate = true
+    @AppStorage("startView") private var startView = "people"
     @ObservedObject private var model = AppModel.shared
     @State private var login = SMAppService.mainApp.status == .enabled
 
@@ -160,6 +163,12 @@ private struct GeneralTab: View {
             }
             SGroup(title: L.t("set.display")) {
                 SRow {
+                    LabelBlock(title: L.t("set.startview"), subtitle: L.t("set.startview.sub"))
+                    Spacer(minLength: 8)
+                    CapsuleSegmented(options: [("people", L.t("people.people")), ("services", L.t("set.tab.services"))], selection: $startView, width: 190)
+                }
+                SDivider()
+                SRow {
                     LabelBlock(title: L.t("set.sidebar"), subtitle: L.t("set.sidebar.sub"))
                     Spacer(minLength: 8)
                     CapsuleSegmented(options: [(false, L.t("set.sidebar.full")), (true, L.t("set.sidebar.icons"))],
@@ -187,6 +196,120 @@ private struct GeneralTab: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - Personnes (G8)
+
+private struct PeopleTab: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject private var store = PeopleStore.shared
+    @AppStorage("peopleExitOnRead") private var exitOnRead = true
+    @AppStorage("peopleRecentDays") private var days = 7
+    @State private var showHidden = false
+
+    private var followable: [Account] { model.ordered.filter { $0.canFollowPeople } }
+    private var hiddenCount: Int { store.hidden.count }
+
+    private func note(_ key: String) -> some View {
+        Text(L.t(key)).font(.system(size: 11.5)).foregroundStyle(Theme.text2).lineSpacing(2.4).fixedSize(horizontal: false, vertical: true)
+            .padding(.init(top: 7, leading: 8, bottom: 0, trailing: 8))
+    }
+
+    var body: some View {
+        VStack(spacing: 20) {
+            SGroup(title: L.t("set.people.list")) {
+                SRow {
+                    LabelBlock(title: L.t("set.people.exit"), subtitle: L.t("set.people.exit.sub"))
+                    Spacer(minLength: 8)
+                    PopupPill(options: [(true, L.t("set.people.exit.read")), (false, L.t("set.people.exit.done"))], selection: $exitOnRead)
+                }
+                SDivider()
+                SRow {
+                    Text(L.t("set.people.keep")).font(.system(size: 13))
+                    Spacer(minLength: 8)
+                    PopupPill(options: PeoplePrefs.recentDays.map { ($0, $0 == 1 ? L.t("set.people.days.1") : L.t("set.people.days.n", $0)) }, selection: $days)
+                }
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                SGroup(title: L.t("people.intro.followed")) {
+                    if followable.isEmpty {
+                        SRow { Text(L.t("svc.empty")).font(.system(size: 13)).foregroundStyle(Theme.text2); Spacer() }
+                    } else {
+                        ScrollView(.vertical, showsIndicators: true) {
+                            VStack(spacing: 0) {
+                                ForEach(Array(followable.enumerated()), id: \.element.id) { i, a in
+                                    if i > 0 { SDivider() }
+                                    SRow {
+                                        ServiceTile(account: a, icon: model.sessions[a.id]?.icon, size: 22)
+                                        (Text(a.displayName) + Text(a.label.isEmpty ? "" : " · \(a.label)").foregroundColor(Theme.text2)).font(.system(size: 13)).lineLimit(1)
+                                        Spacer(minLength: 8)
+                                        Toggle("", isOn: Binding(get: { a.followsPeople }, set: { v in model.update(a.id) { $0.inPeople = v } }))
+                                            .labelsHidden().toggleStyle(.switch).tint(Theme.green)
+                                    }
+                                }
+                            }
+                        }
+                        .frame(maxHeight: 400)
+                    }
+                }
+                note("set.people.followed.note")
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                SGroup(title: L.t("set.people.privacy")) {
+                    SRow {
+                        Text(hiddenCount == 0 ? L.t("set.people.hidden.0") : hiddenCount == 1 ? L.t("set.people.hidden.1") : L.t("set.people.hidden.n", hiddenCount))
+                            .font(.system(size: 13)).foregroundStyle(hiddenCount == 0 ? Theme.text2 : Color.primary)
+                        Spacer(minLength: 8)
+                        Button(L.t("set.people.manage")) { showHidden = true }
+                            .buttonStyle(CapsuleButtonStyle(height: 26, hPad: 12)).font(.system(size: 12.5))
+                            .disabled(hiddenCount == 0).opacity(hiddenCount == 0 ? 0.45 : 1)
+                    }
+                    SDivider()
+                    SRow {
+                        Text(L.t("set.people.erase")).font(.system(size: 13))
+                        Spacer(minLength: 8)
+                        Button(L.t("set.people.erase.btn")) {
+                            if Dialogs.confirm(title: L.t("set.people.erase.title"), text: L.t("set.people.erase.text"), button: L.t("svc.clear.confirm")) { store.clearAll() }
+                        }
+                        .buttonStyle(CapsuleButtonStyle(height: 26, hPad: 12, tint: Theme.red)).font(.system(size: 12.5))
+                    }
+                }
+                note("set.people.privacy.note")
+            }
+        }
+        .sheet(isPresented: $showHidden) { HiddenPeopleSheet() }
+    }
+}
+
+/// « Gérer… » : les personnes masquées, avec « Afficher à nouveau ».
+private struct HiddenPeopleSheet: View {
+    @ObservedObject private var store = PeopleStore.shared
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(L.t("set.people.hidden.title")).font(.system(size: 15, weight: .semibold)).padding(.bottom, 12)
+            VStack(spacing: 0) {
+                ForEach(Array(store.hidden.enumerated()), id: \.element.id) { i, p in
+                    if i > 0 { SDivider() }
+                    SRow {
+                        PersonAvatar(person: p, size: 28)
+                        Text(p.displayName).font(.system(size: 13)).lineLimit(1)
+                        Spacer(minLength: 8)
+                        Button(L.t("set.people.show")) { store.unhide(p.id) }.buttonStyle(CapsuleButtonStyle(height: 26, hPad: 12)).font(.system(size: 12.5))
+                    }
+                }
+            }
+            .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(cardBG))
+            HStack {
+                Spacer()
+                Button(L.t("set.people.hidden.done")) { dismiss() }.buttonStyle(CapsuleButtonStyle(prominent: true, height: 30, hPad: 18))
+            }
+            .padding(.top, 16)
+        }
+        .padding(20).frame(width: 400).background(settingsBG)
+        .onChange(of: store.hidden.count) { _, n in if n == 0 { dismiss() } }
     }
 }
 

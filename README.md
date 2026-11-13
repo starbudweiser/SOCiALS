@@ -13,6 +13,7 @@
 - Plus de 20 services (WhatsApp, Messenger, Telegram, Instagram, X, LinkedIn, Discord, Slack, Teams, Gmail…), n'importe quel site par son adresse, et des applications du Mac (Signal Desktop, ou toute autre) en raccourci qui les lance.
 - **Une session isolée par compte** (cookies et données séparés, `WKWebsiteDataStore(forIdentifier:)`) : plusieurs comptes d'un même service.
 - **Mise en veille** des services inactifs (mémoire libérée, session conservée) et mesure réelle de la mémoire de chaque service.
+- **Les gens d'abord** : la barre latérale montre des personnes plutôt que des services (qui vous attend, où, depuis quand), construites sur ce Mac à partir des notifications des pages ; un clic ouvre la conversation, « Plus tard » la fait revenir à l'heure dite, « Fait » la range. Rien ne quitte le Mac.
 - Pastilles de non lus (lues dans le titre des pages), total dans la barre de menus et le Dock, notifications du système, « Ne pas déranger ».
 - Icône dans la barre de menus (silhouette en couleur + total des non lus) : fermer la fenêtre garde l'appli active.
 - Téléchargements, caméra et micro pour les appels, fenêtres de connexion (Google, Microsoft, Facebook…), zoom, ⌘K, ⌘1…⌘9.
@@ -38,10 +39,14 @@ SOCIALS_DEMO=1 SOCIALS_DATA_DIR=/tmp/socials-test "SOCiALS DEV.app/Contents/MacO
   --silent --appearance dark --capture sortie.png            # fenêtre principale
   # --size 1160x720 | --collapsed | --expanded | --hidden | --shown | --add | --lang it
   # --offline (page d'erreur, C6) | --loading (chargement figé à 62 %) | SOCIALS_TIP=<clé> (infobulle du mode icônes seules)
-  # --capture-settings sortie.png --tab 0..5 (1 = Équilibre) | --capture-about sortie.png
+  # --capture-settings sortie.png --tab 0..6 (1 = Personnes, 2 = Équilibre) | --capture-about sortie.png
   # --feed tip|choose|minute|done|limit|off|closed|balance|run : écran du fil d'actualité (Instagram choisi ; liste des maquettes du fil)
   #   SOCIALS_DEMO_TODAY=2026-11-12 fixe le jour (semaine de la maquette F6) ; --feed-fast : une minute passe en une seconde
   #   --feed-act open,early,more,back,choose,fil,messages,esc,click_win_X_Y,click_bubble_X_Y[@secondes],… : rejoue des actions sans souris
+  # --people list|later|merge|goto|intro|calm : la vue Personnes sur la liste fictive des maquettes (G1, G2, G3, G5, G6, G7 ; vendredi 13 nov. 18:06)
+  #   --people-ingest "Nom|clé|texte" : simule une notification reçue par le compte de cette clé (wa, ms, ig…), autant de fois que voulu
+  #   --people-act done,undo,later1h,open_<nom>,read_<clé>,dump[@secondes],… : rejoue des gestes sans souris ; --fast-later : une heure passe en une seconde
+  #   --people-bridge : essai de bout en bout du pont de notifications (page de démonstration : icônes data: et blob:, rejeu du clic)
   # --hittest "x,y;x,y" : quelle vue reçoit le clic à ces points (depuis le coin haut gauche de la fenêtre)
 "SOCiALS DEV.app/Contents/MacOS/SOCiALS" --icon-test icone.png  # icône de la barre de menus
 "SOCiALS DEV.app/Contents/MacOS/SOCiALS" --check-feed            # quels chemins comptent comme fil (Instagram, Facebook, X, LinkedIn)

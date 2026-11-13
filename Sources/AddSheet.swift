@@ -200,6 +200,34 @@ enum Dialogs {
         return a.runCenteredOnAppWindow() == .alertFirstButtonReturn
     }
 
+    /// « Renommer… » d'une personne : le nom ne vaut que dans SOCiALS (un champ vide rend le nom reçu).
+    static func renamePerson(current: String) -> String? {
+        let a = NSAlert()
+        a.messageText = L.t("people.rename.title")
+        a.informativeText = L.t("people.rename.text")
+        a.addButton(withTitle: L.t("common.rename"))
+        a.addButton(withTitle: L.t("common.cancel"))
+        let f = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        f.stringValue = current
+        a.accessoryView = f
+        a.window.initialFirstResponder = f
+        return a.runCenteredOnAppWindow() == .alertFirstButtonReturn ? f.stringValue.trimmingCharacters(in: .whitespaces) : nil
+    }
+
+    /// Choisir un élément d'une liste (« Regrouper avec… ») : l'indice choisi, ou nil.
+    static func choose(title: String, text: String, options: [String], button: String) -> Int? {
+        guard !options.isEmpty else { return nil }
+        let a = NSAlert()
+        a.messageText = title
+        a.informativeText = text
+        a.addButton(withTitle: button)
+        a.addButton(withTitle: L.t("common.cancel"))
+        let pop = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 260, height: 26), pullsDown: false)
+        pop.addItems(withTitles: options)
+        a.accessoryView = pop
+        return a.runCenteredOnAppWindow() == .alertFirstButtonReturn ? pop.indexOfSelectedItem : nil
+    }
+
     static func rename(current: String, account: Account) -> String? {
         let a = NSAlert()
         a.messageText = L.t("ren.title")

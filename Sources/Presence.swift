@@ -111,16 +111,32 @@ final class Presence: NSObject {
         let model = AppModel.shared
         let menu = NSMenu()
         menu.autoenablesItems = false
-        menu.addItem(entry(L.t("mb.open"), #selector(openMainItem), key: "o", symbol: "bubble.left"))
-        menu.addItem(.separator())
-        menu.addItem(NSMenuItem.sectionHeader(title: L.unreadLine(model.totalUnread)))
-        for a in model.ordered where (model.sessions[a.id]?.unread ?? 0) > 0 {
-            let id = a.id
-            let row = MenuRowView(account: a, icon: model.sessions[a.id]?.icon, count: model.sessions[a.id]?.unread ?? 0) { [weak self] in
-                model.select(id); self?.showMain()
+        let openItem = entry(L.t("mb.open"), #selector(openMainItem), key: "o", symbol: "bubble.left")
+        let waiting = Array(PeopleStore.shared.waiting.prefix(5))
+        if !waiting.isEmpty {
+            // C8 : les personnes qui attendent en tête (5 au plus), un clic ouvre la fenêtre sur la personne ; puis les entrées actuelles
+            menu.addItem(NSMenuItem.sectionHeader(title: L.t("people.waiting")))
+            for p in waiting {
+                let id = p.id
+                let service = p.lastAccount.flatMap { a in model.accounts.first { $0.id == a }?.displayName } ?? ""
+                let row = PersonMenuRowView(person: p, service: service) { [weak self] in self?.showMain(); PeopleStore.shared.open(id) }
+                let it = NSMenuItem(); it.view = row
+                menu.addItem(it)
             }
-            let it = NSMenuItem(); it.view = row
-            menu.addItem(it)
+            menu.addItem(.separator())
+            menu.addItem(openItem)
+        } else {
+            menu.addItem(openItem)
+            menu.addItem(.separator())
+            menu.addItem(NSMenuItem.sectionHeader(title: L.unreadLine(model.totalUnread)))
+            for a in model.ordered where (model.sessions[a.id]?.unread ?? 0) > 0 {
+                let id = a.id
+                let row = MenuRowView(account: a, icon: model.sessions[a.id]?.icon, count: model.sessions[a.id]?.unread ?? 0) { [weak self] in
+                    model.select(id); self?.showMain()
+                }
+                let it = NSMenuItem(); it.view = row
+                menu.addItem(it)
+            }
         }
         let all = NSMenuItem(title: L.t("mb.all"), action: nil, keyEquivalent: "")
         let sub = NSMenu()
@@ -226,5 +242,47 @@ final class MenuRowView: NSView {
         let cr = NSRect(x: r.maxX - 8 - w, y: (bounds.height - 18) / 2, width: w, height: 18)
         NSColor.systemRed.setFill(); NSBezierPath(roundedRect: cr, xRadius: 9, yRadius: 9).fill()
         c.draw(at: NSPoint(x: cr.midX - cs.width / 2, y: cr.midY - cs.height / 2))
+    }
+}
+
+/// Ligne de personne du menu (C8) : avatar de 18, nom, « service · compteur » en discret ; surlignée en accent sous le pointeur.
+final class PersonMenuRowView: NSView {
+    private let title: String
+    private let detail: String
+    private let avatar: NSImage?
+    private let action: () -> Void
+    private var hover = false { didSet { needsDisplay = true } }
+
+    @MainActor init(person: Person, service: String, action: @escaping () -> Void) {
+        self.title = person.displayName
+        self.detail = person.count > 0 ? "\(service) · \(person.count)" : service
+        self.action = action
+        let r = ImageRenderer(content: PersonAvatar(person: person, size: 18))
+        r.scale = 2
+        self.avatar = r.nsImage
+        super.init(frame: NSRect(x: 0, y: 0, width: 280, height: 28))
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func mouseEntered(with event: NSEvent) { hover = true }
+    override func mouseExited(with event: NSEvent) { hover = false }
+    override func mouseUp(with event: NSEvent) {
+        enclosingMenuItem?.menu?.cancelTracking()
+        DispatchQueue.main.async { [action] in action() }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let r = bounds.insetBy(dx: 5, dy: 0)
+        if hover { NSColor.controlAccentColor.setFill(); NSBezierPath(roundedRect: r, xRadius: 7, yRadius: 7).fill() }
+        let box = NSRect(x: r.minX + 5, y: (bounds.height - 18) / 2, width: 18, height: 18)
+        avatar?.draw(in: box)
+        let sub = NSAttributedString(string: detail, attributes: [.font: NSFont.menuFont(ofSize: 12), .foregroundColor: hover ? NSColor.white.withAlphaComponent(0.8) : NSColor.secondaryLabelColor])
+        let sw = min(sub.size().width, 120)
+        sub.draw(with: NSRect(x: r.maxX - 8 - sw, y: (bounds.height - sub.size().height) / 2, width: sw, height: sub.size().height), options: [.truncatesLastVisibleLine, .usesLineFragmentOrigin])
+        let para = NSMutableParagraphStyle(); para.lineBreakMode = .byTruncatingTail
+        let t = NSAttributedString(string: title, attributes: [.font: NSFont.menuFont(ofSize: 13), .foregroundColor: hover ? NSColor.white : NSColor.labelColor, .paragraphStyle: para])
+        let tx = box.maxX + 9, tw = max(20, r.maxX - 8 - sw - 8 - tx)
+        t.draw(with: NSRect(x: tx, y: (bounds.height - t.size().height) / 2, width: tw, height: t.size().height), options: [.truncatesLastVisibleLine, .usesLineFragmentOrigin])
     }
 }

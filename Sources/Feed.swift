@@ -18,10 +18,14 @@ enum FeedFormat {
 /// Positions de la capsule d'identité, de la capsule Messages | Fil et de son segment « Fil », dans le repère de la fenêtre (depuis le coin haut gauche).
 final class FeedAnchors {
     static let shared = FeedAnchors()
-    var identity = CGRect.zero, capsule = CGRect.zero, fil = CGRect.zero
-    enum Kind { case identity, capsule, fil }
+    /// `person` : la capsule de la personne (bulle « La même personne ? ») ; `later` : le segment « Plus tard » (bulle « Me le rappeler »).
+    var identity = CGRect.zero, capsule = CGRect.zero, fil = CGRect.zero, person = CGRect.zero, later = CGRect.zero, goto = CGRect.zero
+    enum Kind { case identity, capsule, fil, person, later, goto }
     func set(_ k: Kind, _ r: CGRect) {
-        switch k { case .identity: identity = r; case .capsule: capsule = r; case .fil: fil = r }
+        switch k { case .identity: identity = r; case .capsule: capsule = r; case .fil: fil = r; case .person: person = r; case .later: later = r; case .goto: goto = r }
+    }
+    func rect(_ k: Kind) -> CGRect {
+        switch k { case .identity: return identity; case .capsule: return capsule; case .fil: return fil; case .person: return person; case .later: return later; case .goto: return goto }
     }
 }
 
@@ -36,15 +40,23 @@ extension View {
 
 enum FeedBubbleKind: Equatable {
     case tip(UUID), choose(UUID), minute(UUID), limit(UUID, offDay: Bool), closed(UUID)
+    /// Étape 3 : « Me le rappeler » (la personne) et « La même personne ? » (la personne ouverte, et l'autre).
+    case later(UUID), merge(UUID, UUID)
 
+    /// Le compte (bulles du fil) ou la personne (bulles de l'étape 3).
     var accountID: UUID {
-        switch self { case .tip(let i), .choose(let i), .minute(let i), .closed(let i): return i; case .limit(let i, _): return i }
+        switch self {
+        case .tip(let i), .choose(let i), .minute(let i), .closed(let i), .later(let i): return i
+        case .limit(let i, _), .merge(let i, _): return i
+        }
     }
     /// Une bulle à choix se ferme par Échap ou un clic à côté ; l'information (F3, bandeau) disparaît seule.
     var modal: Bool { switch self { case .minute, .closed: return false; default: return true } }
     var autoClose: TimeInterval? { switch self { case .minute: return 4; case .closed: return 3; default: return nil } }
     /// Où la bulle est centrée : l'astuce sur la capsule entière, le bandeau sur l'identité, les autres sur le segment « Fil ».
-    var target: FeedAnchors.Kind { switch self { case .tip: return .capsule; case .closed: return .identity; default: return .fil } }
+    var target: FeedAnchors.Kind {
+        switch self { case .tip: return .capsule; case .closed: return .identity; case .later: return .later; case .merge: return .person; default: return .fil }
+    }
 }
 
 private final class BubblePanel: NSPanel {
@@ -63,6 +75,8 @@ private final class BubbleHost<V: View>: NSHostingView<V> {
 final class FeedBubbles: ObservableObject {
     static let shared = FeedBubbles()
     @Published private(set) var kind: FeedBubbleKind?
+    /// « Choisir une date… » du menu d'une personne : la bulle « Me le rappeler » s'ouvre directement sur le calendrier.
+    var laterCalendar = false
     private var panel: NSPanel?
     private var monitor: Any?
     private var observers: [NSObjectProtocol] = []
@@ -81,8 +95,7 @@ final class FeedBubbles: ObservableObject {
             return
         }
         let anchors = FeedAnchors.shared
-        let anchor: CGRect
-        switch k.target { case .identity: anchor = anchors.identity; case .capsule: anchor = anchors.capsule; case .fil: anchor = anchors.fil }
+        let anchor = anchors.rect(k.target)
         guard anchor.width > 1 else {
             if attempt < 12 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.show(k, attempt: attempt + 1) } }
             return
@@ -117,6 +130,15 @@ final class FeedBubbles: ObservableObject {
         }
     }
 
+    /// Le contenu a changé de taille (le calendrier de « Me le rappeler ») : la bulle suit, haut fixe, centrée sur son repère.
+    func refit() {
+        guard let p = panel, let w = Presence.shared.mainWindow, let k = kind, let host = p.contentView else { return }
+        let size = host.fittingSize
+        let anchor = FeedAnchors.shared.rect(k.target), wf = w.frame
+        let x = min(max(anchor.midX - size.width / 2, M.gap), wf.width - size.width - M.gap)
+        p.setFrame(NSRect(x: wf.minX + x, y: wf.maxY - topY - size.height, width: size.width, height: size.height), display: true)
+    }
+
     /// Essais : rejoue un clic de souris (repère de la fenêtre principale depuis son coin haut gauche, ou de la bulle) ou la touche Échap,
     /// par le même chemin que les vrais événements (`NSApp.sendEvent`), sans passer par la souris réelle.
     func simulate(_ spec: String) {
@@ -141,6 +163,7 @@ final class FeedBubbles: ObservableObject {
 
     func dismiss(animated: Bool = true) {
         if panel != nil { Browser.debug("bulle fermée") }
+        laterCalendar = false
         closeWork?.cancel(); closeWork = nil
         if let m = monitor { NSEvent.removeMonitor(m); monitor = nil }
         observers.forEach { NotificationCenter.default.removeObserver($0); NSWorkspace.shared.notificationCenter.removeObserver($0) }
@@ -183,10 +206,10 @@ final class FeedBubbles: ObservableObject {
             return e
         }
         if e.window === p { return e }
-        // un clic sur le segment « Fil » alors que sa bulle est ouverte la referme (il ne la rouvre pas)
+        // un clic sur le segment « Fil » (ou « Plus tard ») alors que sa bulle est ouverte la referme (il ne la rouvre pas)
         var onToggle = false
-        if let w = e.window, w === Presence.shared.mainWindow, k.target == .fil {
-            onToggle = FeedAnchors.shared.fil.contains(CGPoint(x: e.locationInWindow.x, y: w.frame.height - e.locationInWindow.y))
+        if let w = e.window, w === Presence.shared.mainWindow, k.target == .fil || k.target == .later {
+            onToggle = FeedAnchors.shared.rect(k.target).contains(CGPoint(x: e.locationInWindow.x, y: w.frame.height - e.locationInWindow.y))
         }
         dismiss()
         return onToggle ? nil : e
@@ -238,6 +261,8 @@ struct FeedBubbleView: View {
         case .minute: InfoCapsule(symbol: "timer", tint: Theme.orange, text: L.t("feed.minute"))
         case .closed: InfoCapsule(symbol: "lock", tint: Theme.text2, text: L.t("feed.closed.banner"))
         case .limit(let id, let off): LimitBubble(id: id, offDay: off)
+        case .later(let id): LaterBubble(personID: id)
+        case .merge(let a, let b): MergeBubble(personID: a, otherID: b)
         }
     }
 }
@@ -340,6 +365,145 @@ private struct LimitBubble: View {
                 Text(L.t("feed.more5")).font(.system(size: 12)).foregroundStyle(Color.accentColor).frame(maxWidth: .infinity).contentShape(Rectangle())
             }
             .buttonStyle(.plain).padding(.top, 10)
+        }
+        .padding(14).frame(width: 300)
+        .glass(radius: 16, strong: true)
+    }
+}
+
+/// G2 · Me le rappeler : les choix proposés selon l'heure qu'il est, puis « Choisir une date… » (petit calendrier avec heure, dans la même bulle).
+private struct LaterBubble: View {
+    let personID: UUID
+    @State private var picking: Bool
+    @State private var hover: String? = "1h"        // la première heure proposée est mise en avant, comme dans la maquette
+    @State private var day: Date
+    @State private var hour = 9
+    @State private var minute = 0
+
+    init(personID: UUID) {
+        self.personID = personID
+        _picking = State(initialValue: FeedBubbles.shared.laterCalendar)
+        _day = State(initialValue: PeopleClock.calendar.date(byAdding: .day, value: 1, to: PeopleClock.now) ?? PeopleClock.now)
+    }
+
+    private var person: Person? { PeopleStore.shared.person(personID) }
+    private var firstName: String { person?.displayName.split(separator: " ").first.map(String.init) ?? "" }
+    private var chosen: Date {
+        let cal = PeopleClock.calendar
+        return cal.date(bySettingHour: hour, minute: minute, second: 0, of: day) ?? day
+    }
+
+    private func pick(_ d: Date) {
+        PeopleStore.shared.later(personID, until: d)
+        FeedBubbles.shared.dismiss()
+    }
+
+    private func row(_ id: String, _ title: String, _ detail: String?, action: @escaping () -> Void) -> some View {
+        HStack {
+            Text(title).font(.system(size: 13))
+            Spacer(minLength: 8)
+            if let detail { Text(detail).font(.system(size: 12).monospacedDigit()).foregroundStyle(Theme.text2) }
+        }
+        .padding(.horizontal, 10).frame(height: 30)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hover == id ? Theme.fill2 : .clear))
+        .contentShape(Rectangle())
+        .onHover { inside in if inside { hover = id } else if hover == id { hover = nil } }
+        .onTapGesture(perform: action)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(detail.map { "\(title), \($0)" } ?? title)
+        .accessibilityAddTraits(.isButton)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if picking { calendar } else { choices }
+        }
+        .padding(14).frame(width: picking ? 292 : 270)
+        .glass(radius: 16, strong: true)
+    }
+
+    private var choices: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(L.t("people.later.title")).font(.system(size: 13.5, weight: .semibold)).padding(.horizontal, 2)
+            Text(L.t("people.later.help", firstName)).font(.system(size: 12)).foregroundStyle(Theme.text2).lineSpacing(2.4)
+                .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 2).padding(.top, 3).padding(.bottom, 10)
+            ForEach(LaterChoices.all()) { c in
+                row(c.id, L.t(c.titleKey), PeopleFormat.when(c.date)) { pick(c.date) }
+            }
+            Rectangle().fill(Theme.sep).frame(height: 0.5).padding(.horizontal, 10).padding(.vertical, 5)
+            row("pick", L.t("people.later.pick"), nil) {
+                hour = 9; minute = 0
+                picking = true
+                DispatchQueue.main.async { FeedBubbles.shared.refit() }
+            }
+        }
+    }
+
+    private var calendar: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(L.t("people.later.picktitle")).font(.system(size: 13.5, weight: .semibold)).padding(.horizontal, 2)
+            DatePicker("", selection: $day, in: Calendar.current.startOfDay(for: PeopleClock.now)..., displayedComponents: .date)
+                .datePickerStyle(.graphical).labelsHidden().environment(\.locale, L.locale)
+            HStack(spacing: 8) {
+                Text(L.t("people.later.time")).font(.system(size: 12.5))
+                Spacer(minLength: 0)
+                PopupPill(options: (0..<24).map { ($0, String(format: "%02d", $0)) }, selection: $hour)
+                Text(":").font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.text2)
+                PopupPill(options: stride(from: 0, to: 60, by: 5).map { ($0, String(format: "%02d", $0)) }, selection: $minute)
+            }
+            .padding(.horizontal, 2)
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                Button(L.t("common.cancel")) { picking = false; DispatchQueue.main.async { FeedBubbles.shared.refit() } }.buttonStyle(BubbleButtonStyle(height: 28, hPad: 14))
+                Button(L.t("people.later.title")) { pick(chosen) }
+                    .buttonStyle(BubbleButtonStyle(prominent: true, height: 28, hPad: 14)).disabled(chosen <= PeopleClock.now)
+            }
+        }
+    }
+}
+
+/// G3 · La même personne ? : les deux identités, « Non » (plus jamais proposé pour ce couple) et « Regrouper ».
+private struct MergeBubble: View {
+    let personID: UUID
+    let otherID: UUID
+
+    private func identityRow(_ p: Person, _ i: Identity) -> some View {
+        let acc = AppModel.shared.accounts.first { $0.id == i.accountID }
+        return HStack(spacing: 10) {
+            PersonAvatar(person: p, size: 28, badge: 13, accountID: i.accountID)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(i.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                Text(acc?.displayName ?? "").font(.system(size: 11.5)).foregroundStyle(Theme.text2).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10).frame(height: 44)
+    }
+
+    var body: some View {
+        let store = PeopleStore.shared
+        let pair = store.suggestion(for: personID)
+        VStack(alignment: .leading, spacing: 0) {
+            Text(L.t("people.merge.title")).font(.system(size: 13.5, weight: .semibold))
+            Text(L.t("people.merge.text")).font(.system(size: 12)).foregroundStyle(Theme.text2).padding(.top, 3)
+            if let (q, a, b) = pair, let p = store.person(personID) {
+                VStack(spacing: 0) {
+                    identityRow(p, a)
+                    Rectangle().fill(Theme.sep).frame(height: 0.5).padding(.leading, 48)
+                    identityRow(q, b)
+                }
+                .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Theme.fill))
+                .padding(.top, 11)
+            }
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                Button(L.t("people.merge.no")) { store.decline(personID, otherID); FeedBubbles.shared.dismiss() }
+                    .buttonStyle(BubbleButtonStyle(height: 28, hPad: 14))
+                Button(L.t("people.merge.yes")) { store.merge(personID, with: otherID); FeedBubbles.shared.dismiss() }
+                    .buttonStyle(BubbleButtonStyle(prominent: true, height: 28, hPad: 14))
+            }
+            .padding(.top, 12)
+            Text(L.t("people.merge.hint")).font(.system(size: 11)).foregroundStyle(Theme.text3).frame(maxWidth: .infinity).padding(.top, 10)
         }
         .padding(14).frame(width: 300)
         .glass(radius: 16, strong: true)

@@ -147,6 +147,8 @@ struct Account: Codable, Identifiable, Equatable {
     var bundleID: String?
     /// Réglage du fil d'actualité ; nil : minuté pour les réseaux concernés (voir `feed`).
     var feedMode: FeedMode?
+    /// Le compte alimente la liste des personnes (étape 3) ; nil : valeur par défaut (voir `followsPeople`).
+    var inPeople: Bool?
 
     init(key: String, label: String = "", url: String? = nil, name: String? = nil) {
         self.key = key; self.label = label; self.url = url; self.name = name
@@ -165,9 +167,14 @@ struct Account: Codable, Identifiable, Equatable {
         appPath = try c.decodeIfPresent(String.self, forKey: .appPath)
         bundleID = try c.decodeIfPresent(String.self, forKey: .bundleID)
         feedMode = try c.decodeIfPresent(FeedMode.self, forKey: .feedMode)
+        inPeople = try c.decodeIfPresent(Bool.self, forKey: .inPeople)
     }
 
     var def: ServiceDef? { Catalog.def(key) }
+    /// Un interrupteur « services suivis » existe pour les messageries, les réseaux et le travail : ni vidéo, ni sites libres, ni applis du Mac.
+    var canFollowPeople: Bool { !isApp && key != "custom" && [.messaging, .social, .work].contains(category) }
+    /// Suivi par défaut : tout sauf les boîtes mail (Gmail, Outlook) ; jamais les applis du Mac.
+    var followsPeople: Bool { canFollowPeople && (inPeople ?? !(key == "gl" || key == "ol")) }
     var isApp: Bool { key == "app" || def?.isApp == true }
     var displayName: String { name ?? def?.name ?? key }
     var category: Category { def?.cat ?? .other }

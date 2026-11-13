@@ -27,6 +27,13 @@ enum Browser {
     /// (c'est l'un des signes qui trahissent un navigateur intégré).
     static let world = WKContentWorld.world(name: "socials")
     private static let event = "sc" + UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(10)
+    /// Événement secret qui rejoue le clic d'une notification (nom aléatoire à chaque lancement, comme `event`).
+    private static let replayEvent = "sr" + UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(10)
+
+    /// Rejoue le clic de la notification `id` dans la page ; l'expression vaut `true` si l'objet existe encore.
+    static func replayScript(_ id: Int) -> String {
+        "(function(){var d={id:\(id)};window.dispatchEvent(new CustomEvent('\(replayEvent)',{detail:d}));return d.ok===true;})()"
+    }
 
     /// Côté page : l'API `Notification` (absente de WKWebView), l'état des autorisations. Les fonctions de remplacement
     /// se présentent comme des fonctions natives (nom, longueur, `toString`) et occupent la place des originales.
@@ -41,20 +48,54 @@ enum Browser {
         try { Object.defineProperty(fn, 'name', {value: name, configurable: true}); Object.defineProperty(fn, 'length', {value: len, configurable: true}); } catch(e){}
         names.set(fn, name); return fn;
       }
-      function note(title, opts){ opts = opts || {}; post({t:'notify', title:String(title), body:String(opts.body||''), tag:String(opts.tag||'')}); }
+      var _fetch = window.fetch, table = {}, order = [], seq = 0, lst = new WeakMap();
+      function linkOf(o){
+        try {
+          var d = o && o.data; if (typeof d === 'string') return d;
+          if (d && typeof d === 'object') { var u = d.url || d.link || d.href || (d.data && (d.data.url || d.data.link)); if (typeof u === 'string') return u; }
+        } catch(e){}
+        return '';
+      }
+      function note(title, opts){
+        opts = opts || {};
+        var id = ++seq, ic = typeof opts.icon === 'string' ? opts.icon : '';
+        var m = {t:'notify', id:id, title:String(title), body:String(opts.body||''), tag:String(opts.tag||''), link:linkOf(opts)};
+        if (/^https:/i.test(ic) || (/^data:image\\//i.test(ic) && ic.length < 400000)) m.icon = ic;
+        post(m);
+        if (/^blob:/i.test(ic) && _fetch) {
+          try { _fetch.call(window, ic).then(function(r){ return r.blob(); }).then(function(b){
+            if (!b || b.size > 400000) return;
+            var fr = new FileReader(); fr.onload = function(){ post({t:'icon', id:id, data:String(fr.result)}); }; fr.readAsDataURL(b);
+          }).catch(function(){}); } catch(e){}
+        }
+        return id;
+      }
       var N = nat(function Notification(title, opts){
         opts = opts || {};
         this.title = String(title); this.body = opts.body || ''; this.tag = opts.tag || ''; this.icon = opts.icon || ''; this.data = opts.data;
         this.onclick = null; this.onclose = null; this.onerror = null; this.onshow = null;
-        note(title, opts);
+        var id = note(title, opts); table[id] = this; order.push(id);
+        if (order.length > 50) delete table[order.shift()];
       }, 'Notification', 1);
+      window.addEventListener('\(replayEvent)', function(e){
+        var d = e.detail || {}, n = table[d.id]; if (!n) return;
+        try { window.focus(); } catch(x){}
+        var ev; try { ev = new Event('click'); } catch(x){ ev = {type:'click'}; }
+        try { if (typeof n.onclick === 'function') n.onclick.call(n, ev); } catch(x){}
+        (lst.get(n) || []).slice().forEach(function(f){ try { (typeof f === 'function' ? f : f.handleEvent).call(n, ev); } catch(x){} });
+        d.ok = true;
+      }, true);
       try {
         Object.defineProperty(N, 'permission', {get: nat(function(){ return 'granted'; }, 'get permission', 0), enumerable: true, configurable: true});
         Object.defineProperty(N, 'maxActions', {get: nat(function(){ return 0; }, 'get maxActions', 0), enumerable: true, configurable: true});
         Object.defineProperty(N, 'requestPermission', {value: nat(function requestPermission(cb){ post({t:'perm'}); if (typeof cb === 'function') cb('granted'); return Promise.resolve('granted'); }, 'requestPermission', 0), writable: true, enumerable: true, configurable: true});
         N.prototype.close = nat(function close(){}, 'close', 0);
-        N.prototype.addEventListener = nat(function addEventListener(){}, 'addEventListener', 2);
-        N.prototype.removeEventListener = nat(function removeEventListener(){}, 'removeEventListener', 2);
+        N.prototype.addEventListener = nat(function addEventListener(type, fn){
+          try { if (type === 'click' && fn) { var l = lst.get(this) || []; l.push(fn); lst.set(this, l); } } catch(e){}
+        }, 'addEventListener', 2);
+        N.prototype.removeEventListener = nat(function removeEventListener(type, fn){
+          try { var l = lst.get(this); if (type === 'click' && l) lst.set(this, l.filter(function(f){ return f !== fn; })); } catch(e){}
+        }, 'removeEventListener', 2);
         N.prototype.dispatchEvent = nat(function dispatchEvent(){ return true; }, 'dispatchEvent', 1);
         Object.defineProperty(window, 'Notification', {value: N, configurable: true, writable: true});
       } catch(e){ window.Notification = N; }
@@ -171,6 +212,19 @@ enum Notifier {
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: c, trigger: nil))
     }
 
+    /// « Rappel : Léa Martin » : une personne revient d'un « plus tard » ; le clic l'ouvre. Mêmes réglages que les autres notifications.
+    static func reminder(person id: UUID, name: String, preview: String) {
+        let d = UserDefaults.standard
+        guard d.bool(forKey: "notificationsEnabled"), !AppModel.shared.dnd else { return }
+        prepare()
+        let c = UNMutableNotificationContent()
+        c.title = L.t("people.reminder.note", name)
+        if d.bool(forKey: "notifPreview") { c.body = preview }
+        if d.bool(forKey: "notifSound") { c.sound = .default }
+        c.userInfo = ["person": id.uuidString]
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "person-\(id.uuidString)", content: c, trigger: nil))
+    }
+
     static func simple(title: String, body: String, path: String? = nil) {
         prepare()
         let c = UNMutableNotificationContent()
@@ -189,9 +243,12 @@ final class NotifierDelegate: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                             withCompletionHandler completionHandler: @escaping () -> Void) {
         let info = response.notification.request.content.userInfo
-        let account = info["account"] as? String, path = info["path"] as? String
+        let account = info["account"] as? String, path = info["path"] as? String, person = info["person"] as? String
         Task { @MainActor in
-            if let account, let id = UUID(uuidString: account) {
+            if let person, let id = UUID(uuidString: person) {
+                Presence.shared.showMain()
+                PeopleStore.shared.open(id)
+            } else if let account, let id = UUID(uuidString: account) {
                 AppModel.shared.select(id)
                 Presence.shared.showMain()
             } else if let path {
@@ -483,7 +540,12 @@ final class ServiceSession: NSObject, ObservableObject, WKNavigationDelegate, WK
     private func titleChanged(_ t: String) {
         title = t
         let n = Self.unreadCount(in: t, key: account.key)
-        if n != unread { unread = n; onUnread?() }
+        if n != unread {
+            // « lu » : le compteur du service passe de plus de 0 à 0 (pas pendant un chargement, où le titre se vide un instant)
+            let read = unread > 0 && n == 0 && !isLoading
+            unread = n; onUnread?()
+            if read { PeopleStore.shared.unreadCleared(id) }
+        }
     }
 
     private func urlChanged(_ u: URL?) {
@@ -554,6 +616,25 @@ final class ServiceSession: NSObject, ObservableObject, WKNavigationDelegate, WK
         loadMessages()
     }
 
+    /// Rejoue le clic de la notification d'origine (étape 3) ; sans objet à rejouer, un lien interne au compte est chargé, sinon rien :
+    /// le service est simplement ouvert.
+    func replayClick(noteID: Int?, link: String?) {
+        guard let wv = webView else { return }
+        let fallback = { [weak self, weak wv] in
+            guard let self, let wv, let link, let u = URL(string: link, relativeTo: wv.url)?.absoluteURL,
+                  u.scheme?.hasPrefix("http") == true, self.account.isInternal(u) else { return }
+            wv.load(URLRequest(url: u))
+        }
+        guard let noteID else { fallback(); return }
+        wv.evaluateJavaScript(Browser.replayScript(noteID)) { result, _ in
+            Task { @MainActor in
+                let ok = (result as? Bool) == true
+                Browser.debug("clic rejoué : \(ok)")
+                if !ok { fallback() }
+            }
+        }
+    }
+
     static func unreadCount(in title: String, key: String) -> Int {
         let t = title.trimmingCharacters(in: .whitespaces)
         var patterns = [#"^\((\d{1,5})\)"#, #"^\[(\d{1,5})\]"#]
@@ -571,7 +652,13 @@ final class ServiceSession: NSObject, ObservableObject, WKNavigationDelegate, WK
         guard let d = message.body as? [String: Any], let t = d["t"] as? String else { return }
         switch t {
         case "notify":
-            Notifier.post(from: self, title: d["title"] as? String ?? "", body: d["body"] as? String ?? "", tag: d["tag"] as? String ?? "")
+            let title = d["title"] as? String ?? "", body = d["body"] as? String ?? ""
+            // la liste des personnes d'abord (elle ne dépend ni de « Ne pas déranger » ni des réglages de bannières), puis la notification du système
+            PeopleStore.shared.ingest(account: account, title: title, body: body, icon: d["icon"] as? String, noteID: (d["id"] as? NSNumber)?.intValue,
+                                      link: (d["link"] as? String).flatMap { $0.isEmpty ? nil : $0 })
+            Notifier.post(from: self, title: title, body: body, tag: d["tag"] as? String ?? "")
+        case "icon":
+            if let id = (d["id"] as? NSNumber)?.intValue, let data = d["data"] as? String { PeopleStore.shared.iconArrived(accountID: self.id, noteID: id, dataURL: data) }
         case "perm":
             if !account.wantsNotifications { account.wantsNotifications = true; onAccountChange?() }
             Notifier.prepare()

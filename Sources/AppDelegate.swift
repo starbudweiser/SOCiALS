@@ -51,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         engine.installAppMenuItem()
 
         scheduleFeedDemo()
+        schedulePeopleDemo()
         let wantsCapture = arg("--capture") != nil || arg("--capture-settings") != nil || arg("--capture-about") != nil || arg("--hittest") != nil
         if wantsCapture { runCaptures() }
         else if !silent && !launchedAsLoginItem { openMainWindow() }
@@ -64,6 +65,76 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             let p = act.split(separator: "@"), t = p.count == 2 ? Double(p[1]) ?? 1 : 1
             DispatchQueue.main.asyncAfter(deadline: .now() + t) { FeedCenter.shared.demoAct(String(p[0])) }
         }
+    }
+
+    /// Essais de la vue Personnes (avec `SOCIALS_DEMO=1`) : `--people <état>` pose un écran, `--people-ingest "Nom|clé|texte"` simule une notification,
+    /// `--people-act nom@secondes,…` rejoue des gestes (done, undo, later1h, open_<nom>, read_<clé>, dump), `--people-bridge` essaie le pont de bout en bout.
+    private func schedulePeopleDemo() {
+        guard DemoMode.enabled else { return }
+        let m = AppModel.shared, store = PeopleStore.shared
+        for spec in DemoMode.peopleIngests { store.demoIngest(spec) }
+        if let st = DemoMode.peopleState {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
+                guard let id = m.currentPersonID else { if st == "goto" { m.showQuick = true }; return }
+                switch st {
+                case "later": FeedBubbles.shared.show(.later(id))
+                case "merge": store.open(id)
+                case "goto": m.showQuick = true
+                default: break
+                }
+            }
+        }
+        for act in (arg("--people-act") ?? "").split(separator: ",") {
+            let p = act.split(separator: "@"), t = p.count == 2 ? Double(p[1]) ?? 1 : 1
+            DispatchQueue.main.asyncAfter(deadline: .now() + t) { [self] in demoPeopleAct(String(p[0])) }
+        }
+        if DemoMode.bridge {
+            // les notifications de la page de démonstration arrivent en moins de 3 s ; on ouvre ensuite Léa, puis l'équipe (écouteur `click`)
+            func probe(_ name: String, after: Double) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + after) {
+                    guard let p = store.people.first(where: { $0.displayName == name }) else { print("bridge: \(name) absent de la liste"); return }
+                    store.open(p.id)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                        m.selected?.webView?.evaluateJavaScript("document.getElementById('s').textContent") { r, _ in print("bridge: après « \(name) » : \(r ?? "nil")") }
+                    }
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) {
+                print(store.dump())
+                // le pont reste invisible : rien de lisible sur `window`, les fonctions ajoutées se présentent comme natives
+                m.selected?.webView?.evaluateJavaScript("document.getElementById('d').textContent") { r, _ in print("bridge: aspect dans la page : \(r ?? "nil")") }
+            }
+            probe("Léa Martin", after: 4)
+            probe("Équipe Atlas", after: 6)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 7.5) { print("bridge: après le retour du compteur à zéro (3 → 0)\n" + store.dump()) }
+        }
+    }
+
+    private func demoPeopleAct(_ name: String) {
+        let m = AppModel.shared, store = PeopleStore.shared
+        switch name {
+        case "done": if let id = m.currentPersonID { store.done(id) }
+        // ⌘Z : le menu Édition envoie `undo:` à la chaîne des répondeurs, et la fenêtre y répond par son gestionnaire d'annulation
+        // (sans fenêtre clé, en essai silencieux, on l'envoie à la fenêtre principale elle-même)
+        case "undo": print("undo : \(Presence.shared.mainWindow?.tryToPerform(Selector(("undo:")), with: nil) ?? false)")
+        case "later1h": if let id = m.currentPersonID { store.later(id, until: PeopleClock.now.addingTimeInterval(3600)) }
+        case "dump": break
+        case "menu":
+            // le menu de l'icône (C8), lu entrée par entrée ; les lignes de personnes sont dessinées dans `<SOCIALS_MENU_PNG>` (essai)
+            let menu = Presence.shared.makeMenu()
+            print("menu : " + menu.items.map { $0.isSeparatorItem ? "—" : $0.view != nil ? "[personne] " + ($0.view as? PersonMenuRowView).map { _ in "ligne" }! : $0.title }.joined(separator: " | "))
+            if let path = ProcessInfo.processInfo.environment["SOCIALS_MENU_PNG"] {
+                for (i, v) in menu.items.compactMap({ $0.view }).enumerated() {
+                    guard let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { continue }
+                    v.cacheDisplay(in: v.bounds, to: rep)
+                    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(path)_\(i).png"))
+                }
+            }
+        default:
+            if name.hasPrefix("open_"), let p = store.people.first(where: { $0.displayName == String(name.dropFirst(5)) }) { store.open(p.id) }
+            if name.hasPrefix("read_"), let a = m.accounts.first(where: { $0.key == String(name.dropFirst(5)) }) { store.unreadCleared(a.id) }
+        }
+        print(store.dump())
     }
 
     /// Au démarrage de la session, l'appli reste dans la barre de menus sans ouvrir de fenêtre.
@@ -175,7 +246,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             w.titlebarSeparatorStyle = .none
             w.isReleasedWhenClosed = false
             let h = host.view.fittingSize.height
-            w.setFrame(NSRect(x: 0, y: 0, width: 620, height: h > 100 ? h : 600), display: false)
+            w.setFrame(NSRect(x: 0, y: 0, width: 680, height: h > 100 ? h : 600), display: false)
             w.backgroundColor = Theme.chatNS
             settingsWindow = w
             if settingsHeight > 100 { fitSettings(height: settingsHeight) }
@@ -192,7 +263,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         settingsHeight = h
         guard let w = settingsWindow else { return }
         let f = w.frame
-        w.setFrame(NSRect(x: f.minX, y: f.maxY - h, width: 620, height: h), display: true)
+        w.setFrame(NSRect(x: f.minX, y: f.maxY - h, width: 680, height: h), display: true)
     }
 
     // MARK: essais sans fenêtre au premier plan

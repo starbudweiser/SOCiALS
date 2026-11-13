@@ -185,6 +185,8 @@ struct ServiceTile: View {
     var size: CGFloat
     /// Icône d'une appli du Mac : elle a une marge transparente autour du dessin, qu'on agrandit pour remplir la pastille.
     var padded = false
+    /// Taille du monogramme, en part de la tuile (les maquettes de la vue Personnes en posent plusieurs : 0,36 à 0,57).
+    var glyphScale: CGFloat = 0.5
 
     init(def: ServiceDef, size: CGFloat) { self.def = def; self.size = size; self.name = def.name }
     init(account: Account, icon: NSImage?, size: CGFloat) {
@@ -203,6 +205,8 @@ struct ServiceTile: View {
         if let d = def, d.key != "custom" { return d.glyph }
         return name.first.map { String($0).uppercased() } ?? "+"
     }
+    /// Le même, avec un monogramme de `scale` fois la tuile.
+    func glyph(_ scale: CGFloat) -> ServiceTile { var t = self; t.glyphScale = scale; return t }
     private var colors: [Color] { Self.hexColors(def: def, name: name).map { Color(hex: $0) } }
     private var glyph: String { Self.glyph(def: def, name: name) }
 
@@ -213,7 +217,7 @@ struct ServiceTile: View {
             } else {
                 Rectangle().fill(colors.count == 1 ? AnyShapeStyle(colors[0]) : AnyShapeStyle(LinearGradient(colors: colors, startPoint: .bottomLeading, endPoint: .topTrailing)))
                 Text(glyph)
-                    .font(.system(size: size * 0.5, weight: .bold))
+                    .font(.system(size: size * glyphScale, weight: .bold))
                     .foregroundStyle(def?.darkGlyph == true ? Color.black.opacity(0.8) : .white)
                     .minimumScaleFactor(0.5)
             }
@@ -354,10 +358,12 @@ struct CapsuleButtonStyle: ButtonStyle {
     var hPad: CGFloat = 18
     /// Remplissage de la capsule secondaire : `Theme.fill` (par défaut des maquettes) ou `Theme.fill2` sur un fond déjà rempli.
     var fill: Color = Theme.fill
+    /// Couleur du texte (rouge pour une action destructive) ; par défaut blanc sur l'accent, sinon la couleur du texte.
+    var tint: Color? = nil
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(prominent ? Color.white : Color.primary)
+            .foregroundStyle(tint ?? (prominent ? Color.white : Color.primary))
             .padding(.horizontal, hPad)
             .frame(height: height)
             .background(Capsule().fill(prominent ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(fill)))

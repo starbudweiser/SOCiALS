@@ -21,6 +21,7 @@ enum Prefs {
             "notificationsEnabled": true, "notifSound": true, "notifPreview": true, "allowMedia": true,
             "sidebarHidden": false, "dnd": false,
             "feedDuration": 10, "feedDailyLimit": 20, "feedOffDays": "", "feedTipShown": false,
+            "startView": "people", "sidebarView": "people", "peopleExitOnRead": true, "peopleRecentDays": 7, "peopleIntroShown": false,
         ])
     }
 }
@@ -48,7 +49,14 @@ final class AppModel: ObservableObject {
     @Published var memoryTick = 0
     @Published var totalUnread = 0
     @Published var showAdd = false
-    @Published var showQuick = false
+    /// La palette « Aller à… » (⌘K) : un panneau ancré sous la capsule, comme les bulles (voir `QuickPalette`).
+    @Published var showQuick = false { didSet { QuickPalette.shared.sync() } }
+    /// Vue de la barre latérale (personnes ou services) : au lancement, la « vue de départ » des réglages.
+    @Published var sidebarView: PeopleView {
+        didSet { if !DemoMode.enabled { defaults.set(sidebarView.rawValue, forKey: "sidebarView") } }
+    }
+    /// La personne dont la conversation est ouverte (capsule de la personne) ; effacée quand on choisit un service directement.
+    @Published var currentPersonID: UUID?
     @Published var langTick = 0
     /// Infobulle du panneau en icônes seules (survol d'une tuile).
     @Published var railTip: RailTip?
@@ -61,12 +69,23 @@ final class AppModel: ObservableObject {
     private var timer: Timer?
     private var lastLang = L.lang
     private var lastMode = ""
+    /// Le dernier service choisi : revient quand on passe à la vue Services sans compte choisi.
+    private(set) var lastServiceID: UUID?
 
     var mainWindowVisible: Bool { Presence.shared.mainWindow?.isVisible ?? false }
     var selected: ServiceSession? { selectedID.flatMap { sessions[$0] } }
+    /// Vue Personnes sans compte choisi : la zone de contenu montre « Premiers pas » ou « Personne n'attend » (G6, G7).
+    var showsHome: Bool { sidebarView == .people && selectedID == nil && !accounts.isEmpty }
+    /// La personne ouverte, si le compte choisi est l'un des siens (sinon la capsule d'identité du service reste).
+    var currentPerson: Person? {
+        guard let p = PeopleStore.shared.person(currentPersonID), let s = selectedID, p.accountIDs.contains(s) else { return nil }
+        return p
+    }
 
     private init() {
         dnd = defaults.bool(forKey: "dnd")
+        // essais : sans `--people`, la démonstration garde la vue Services de l'étape 2
+        sidebarView = DemoMode.enabled ? (DemoMode.peopleState != nil || DemoMode.bridge ? .people : .services) : PeoplePrefs.startView
         // l'ancien réglage « sidebarCollapsed » (barre réduite) devient « sidebarCompact »
         compact = defaults.object(forKey: "sidebarCompact") as? Bool ?? defaults.bool(forKey: "sidebarCollapsed")
         sidebarHidden = defaults.bool(forKey: "sidebarHidden")
@@ -102,8 +121,12 @@ final class AppModel: ObservableObject {
         else if let d = try? Data(contentsOf: Paths.accountsFile), let f = try? JSONDecoder().decode(StoreFile.self, from: d) { file = f }
         accounts = file.accounts
         for a in accounts { makeSession(a) }
-        selectedID = file.selected.flatMap { id in accounts.contains { $0.id == id } ? id : nil } ?? ordered.first?.id
-        if DemoMode.enabled { DemoMode.decorate(self) }
+        let saved = file.selected.flatMap { id in accounts.contains { $0.id == id } ? id : nil }
+        lastServiceID = saved ?? ordered.first?.id
+        // vue Personnes au lancement : aucun compte choisi (la zone de contenu montre G6 ou G7) ; en démonstration, celui de la maquette
+        selectedID = sidebarView == .people && !(DemoMode.enabled && saved != nil) ? nil : (saved ?? ordered.first?.id)
+        PeopleStore.shared.load()
+        if DemoMode.enabled { DemoMode.decorate(self); if let st = DemoMode.peopleState { PeopleStore.shared.loadDemo(st); DemoMode.pickPerson(self, st) } }
         selected?.wake()
         if !DemoMode.enabled {
             // les services qui notifient se lancent un par un, sans écraser le démarrage
@@ -128,7 +151,7 @@ final class AppModel: ObservableObject {
         guard !DemoMode.enabled else { return }
         try? FileManager.default.createDirectory(at: Paths.support, withIntermediateDirectories: true)
         let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-        if let d = try? enc.encode(StoreFile(accounts: accounts, selected: selectedID)) { try? d.write(to: Paths.accountsFile, options: .atomic) }
+        if let d = try? enc.encode(StoreFile(accounts: accounts, selected: selectedID ?? lastServiceID)) { try? d.write(to: Paths.accountsFile, options: .atomic) }
     }
 
     private func makeSession(_ a: Account) {
@@ -154,11 +177,20 @@ final class AppModel: ObservableObject {
     func select(_ id: UUID, launch: Bool = false) {
         guard let s = sessions[id] else { return }
         selectedID = id
+        lastServiceID = id
+        if launch { currentPersonID = nil }          // un service choisi directement : la capsule de la personne s'efface
         s.lastActive = Date()
         s.wake()
         if launch, s.isApp { s.launchApp() }
         scheduleSave()
         FeedCenter.shared.selectionChanged()
+    }
+
+    /// Le segment Personnes | Services. Passer à Services sans compte choisi rouvre le dernier service.
+    func switchView(_ v: PeopleView) {
+        guard v != sidebarView else { return }
+        withAnimation(M.spring) { sidebarView = v }
+        if v == .services, selectedID == nil, let id = lastServiceID ?? ordered.first?.id { select(id) }
     }
 
     func selectIndex(_ n: Int) { let o = ordered; if o.indices.contains(n) { select(o[n].id, launch: true) } }
@@ -201,6 +233,8 @@ final class AppModel: ObservableObject {
         s.hibernate()
         sessions[id] = nil
         accounts.removeAll { $0.id == id }
+        PeopleStore.shared.accountRemoved(id)
+        if lastServiceID == id { lastServiceID = ordered.first?.id }
         if !s.isApp { Task { try? await Task.sleep(nanoseconds: 600_000_000); try? await WKWebsiteDataStore.remove(forIdentifier: id) } }
         if wasSelected { selectedID = ordered.first?.id; selected?.wake() }
         structureTick += 1
@@ -243,6 +277,7 @@ final class AppModel: ObservableObject {
 
     func tick() {
         memoryTick += 1
+        PeopleStore.shared.minuteTick()
         guard defaults.bool(forKey: "hibernate") else { return }
         let limit = Double(max(1, defaults.integer(forKey: "hibernateMinutes"))) * 60
         let keep = defaults.bool(forKey: "keepAwake")

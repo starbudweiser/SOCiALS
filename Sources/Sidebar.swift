@@ -11,7 +11,7 @@ struct SidebarView: View {
         ZStack(alignment: .topLeading) {
             DragRegion().frame(height: M.topRow)
             Group {
-                if model.compact { RailContent(model: model).transition(.opacity) }
+                if model.compact { (model.sidebarView == .people && !model.accounts.isEmpty ? AnyView(PeopleRail(model: model)) : AnyView(RailContent(model: model))).transition(.opacity) }
                 else { ExpandedContent(model: model).transition(.opacity) }
             }
         }
@@ -57,11 +57,18 @@ struct ExpandedContent: View {
     private var search: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(Theme.text3)
-            TextField(L.t("side.search"), text: $query).textFieldStyle(.plain).font(.system(size: 12.5))
+            TextField(L.t(model.sidebarView == .people ? "people.search" : "side.search"), text: $query).textFieldStyle(.plain).font(.system(size: 12.5))
         }
         .padding(.horizontal, 12).frame(height: 30)
         .background(Capsule().fill(Theme.fill))
         .padding(.horizontal, 10)
+    }
+
+    /// Le segment Personnes | Services (marges 10 en haut, 4 en bas).
+    private var viewSwitch: some View {
+        CapsuleSegmented(options: [(PeopleView.people, L.t("people.people")), (PeopleView.services, L.t("set.tab.services"))],
+                         selection: Binding(get: { model.sidebarView }, set: { query = ""; model.switchView($0) }), width: M.panel - 20)
+            .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 4)
     }
 
     private var placeholder: some View {
@@ -84,6 +91,26 @@ struct ExpandedContent: View {
         .padding(.horizontal, 14).padding(.top, 12)
     }
 
+    private var servicesList: some View {
+        let list = filtered
+        return ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(list) { section in
+                    Text(L.t(section.category.titleKey))
+                        .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.text2)
+                        .padding(.init(top: 12, leading: 10, bottom: 5, trailing: 10))
+                    ForEach(section.accounts) { a in
+                        if let s = model.sessions[a.id] { SidebarRow(model: model, session: s, account: a) }
+                    }
+                }
+                if list.isEmpty {
+                    Text(L.t("quick.none")).font(.system(size: 12)).foregroundStyle(Theme.text2).frame(maxWidth: .infinity, minHeight: 60)
+                }
+            }
+            .padding(.horizontal, 10).padding(.top, 6)
+        }
+    }
+
     private var sidebarBody: some View {
         VStack(spacing: 0) {
             Color.clear.frame(height: M.topRow)
@@ -92,39 +119,247 @@ struct ExpandedContent: View {
                 Spacer(minLength: 0)
             } else {
                 search
-                let list = filtered
-                ScrollView(.vertical, showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(list) { section in
-                            Text(L.t(section.category.titleKey))
-                                .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.text2)
-                                .padding(.init(top: 12, leading: 10, bottom: 5, trailing: 10))
-                            ForEach(section.accounts) { a in
-                                if let s = model.sessions[a.id] { SidebarRow(model: model, session: s, account: a) }
-                            }
-                        }
-                        if list.isEmpty {
-                            Text(L.t("quick.none")).font(.system(size: 12)).foregroundStyle(Theme.text2).frame(maxWidth: .infinity, minHeight: 60)
-                        }
-                    }
-                    .padding(.horizontal, 10).padding(.top, 6)
-                }
+                viewSwitch
+                if model.sidebarView == .people { PeopleList(model: model, query: query) } else { servicesList }
             }
-            FeedCard(model: model)
-            HStack(spacing: 8) {
-                Button { withAnimation(.spring(response: 0.35, dampingFraction: 1)) { model.showAdd = true } } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "plus").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.accentColor)
-                        Text(L.t("side.add")).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
-                        Spacer(minLength: 0)
+            if model.sidebarView == .people && !model.accounts.isEmpty {
+                PeopleServicesStrip(model: model)
+            } else {
+                FeedCard(model: model)
+                HStack(spacing: 8) {
+                    Button { withAnimation(.spring(response: 0.35, dampingFraction: 1)) { model.showAdd = true } } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "plus").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.accentColor)
+                            Text(L.t("side.add")).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 12).frame(height: 34).background(Capsule().fill(Theme.fill)).contentShape(Capsule())
                     }
-                    .padding(.horizontal, 12).frame(height: 34).background(Capsule().fill(Theme.fill)).contentShape(Capsule())
+                    .buttonStyle(.plain)
+                    IconButton(symbol: "slider.horizontal.3", glyph: AnyView(SlidersGlyph()), size: 30, help: L.t("side.settings")) { AppDelegate.shared?.showSettings() }
                 }
-                .buttonStyle(.plain)
-                IconButton(symbol: "slider.horizontal.3", glyph: AnyView(SlidersGlyph()), size: 30, help: L.t("side.settings")) { AppDelegate.shared?.showSettings() }
+                .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 10)
             }
-            .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 10)
         }
+    }
+}
+
+// MARK: - Vue Personnes (G1, G6, G7)
+
+/// Vous attendent (avec leur nombre), Plus tard, Récemment : seules les sections non vides après la première.
+struct PeopleList: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject private var store = PeopleStore.shared
+    let query: String
+
+    private func header(_ key: String, top: CGFloat, count: Int? = nil) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(L.t(key)).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.text2)
+            Spacer(minLength: 0)
+            if let count { Text("\(count)").font(.system(size: 11, weight: .semibold).monospacedDigit()).foregroundStyle(Theme.text3) }
+        }
+        .padding(.init(top: top, leading: 10, bottom: 6, trailing: 10))
+    }
+
+    /// La ligne de 44 px d'une liste vide : « Personne pour l'instant » (aucune personne connue) ou « Personne ne vous attend ».
+    private func emptyRow(none: Bool) -> some View {
+        HStack(spacing: 10) {
+            Circle().fill(none ? Theme.fill : Theme.green.opacity(0.16)).frame(width: 28, height: 28)
+                .overlay {
+                    if none { Image(systemName: "person.2").font(.system(size: 13)).foregroundStyle(Theme.text3) }
+                    else { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.green) }
+                }
+            Text(L.t(none ? "people.none" : "people.calm")).font(.system(size: 13)).foregroundStyle(Theme.text2).lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10).frame(height: 44)
+    }
+
+    var body: some View {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        let waiting = store.waiting.filter { store.matches($0, q) }
+        let later = store.later.filter { store.matches($0, q) }
+        let recent = store.recent.filter { store.matches($0, q) }
+        let searching = !q.isEmpty
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 0) {
+                if searching && waiting.isEmpty && later.isEmpty && recent.isEmpty {
+                    Text(L.t("quick.none")).font(.system(size: 12)).foregroundStyle(Theme.text2).frame(maxWidth: .infinity, minHeight: 60)
+                } else {
+                    if !searching || !waiting.isEmpty {
+                        header("people.waiting", top: 12, count: waiting.isEmpty ? nil : waiting.count)
+                        if waiting.isEmpty { emptyRow(none: store.visible.isEmpty) }
+                        ForEach(waiting) { PersonRow(model: model, person: $0, big: true) }
+                    }
+                    if !later.isEmpty {
+                        header("people.later", top: 16)
+                        ForEach(later) { PersonRow(model: model, person: $0, big: false) }
+                    }
+                    if !recent.isEmpty {
+                        header("people.recent", top: 16)
+                        ForEach(recent) { PersonRow(model: model, person: $0, big: false) }
+                    }
+                }
+            }
+            .padding(.horizontal, 10)
+        }
+    }
+}
+
+/// Une personne : ligne de 54 px (Vous attendent) ou de 42 px (Plus tard, Récemment). Un clic l'ouvre ; clic droit : son menu (G4).
+struct PersonRow: View {
+    @ObservedObject var model: AppModel
+    let person: Person
+    let big: Bool
+    @State private var hover = false
+
+    private var selected: Bool { model.currentPersonID == person.id }
+
+    private var timeText: String { person.state == .later ? PeopleFormat.cap(PeopleFormat.when(person.shownDate)) : PeopleFormat.stamp(person.shownDate) }
+
+    @ViewBuilder private var preview: some View {
+        if person.reminder {
+            HStack(spacing: 4) {
+                Image(systemName: "clock").font(.system(size: 11)).foregroundStyle(Color.accentColor)
+                (Text(L.t("people.reminder")).foregroundColor(Color.accentColor) + Text(person.preview.isEmpty ? "" : " · \(person.preview)").foregroundColor(Theme.text2))
+                    .font(.system(size: 12)).lineLimit(1)
+            }
+        } else {
+            Text(person.preview).font(.system(size: 12)).foregroundStyle(Theme.text2).lineLimit(1)
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            PersonAvatar(person: person, size: big ? 36 : 28, badge: big ? 15 : 13)
+            if big {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(person.displayName).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                        Spacer(minLength: 0)
+                        Text(timeText).font(.system(size: 11).monospacedDigit()).foregroundStyle(Theme.text3).lineLimit(1)
+                    }
+                    HStack(spacing: 6) {
+                        preview
+                        Spacer(minLength: 0)
+                        if person.count > 0 { CountBadge(count: person.count) }
+                    }
+                }
+            } else {
+                Text(person.displayName).font(.system(size: 13)).lineLimit(1)
+                Spacer(minLength: 0)
+                HStack(spacing: 4) {
+                    if person.state == .later { Image(systemName: "clock").font(.system(size: 12)) }
+                    Text(timeText).font(.system(size: 11).monospacedDigit()).lineLimit(1)
+                }
+                .foregroundStyle(Theme.text3)
+            }
+        }
+        .padding(.horizontal, 10).frame(height: big ? 54 : 42)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(selected ? Theme.fill2 : hover ? Theme.fill : .clear))
+        .contentShape(Rectangle())
+        .onHover { hover = $0 }
+        .onTapGesture { PeopleStore.shared.open(person.id) }
+        .contextMenu { PersonMenu(person: person) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(person.displayName + ", " + person.preview + (person.count > 0 ? ", \(L.unreadLine(person.count))" : ""))
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// Menu contextuel d'une personne (G4) : ouvrir dans chaque service, plus tard, fait, renommer, regrouper, séparer, retirer, masquer.
+struct PersonMenu: View {
+    let person: Person
+
+    private func accountName(_ id: UUID) -> String? {
+        AppModel.shared.accounts.first { $0.id == id }.map { $0.displayName + ($0.label.isEmpty ? "" : " · \($0.label)") }
+    }
+
+    var body: some View {
+        let store = PeopleStore.shared
+        ForEach(person.accountIDs, id: \.self) { id in
+            if let n = accountName(id) { Button(L.t("people.menu.open", n)) { Presence.shared.showMain(); store.open(person.id, account: id) } }
+        }
+        Divider()
+        Menu(L.t("people.later")) {
+            ForEach(LaterChoices.all()) { c in
+                Button("\(L.t(c.titleKey))  ·  \(PeopleFormat.when(c.date))") { store.later(person.id, until: c.date) }
+            }
+            Divider()
+            Button(L.t("people.later.pick")) {
+                store.open(person.id, suggest: false)
+                FeedBubbles.shared.laterCalendar = true
+                FeedBubbles.shared.show(.later(person.id))
+            }
+        }
+        Button(L.t("people.menu.done")) { store.done(person.id) }.disabled(person.state == .recent)
+        Divider()
+        Button(L.t("ctx.rename")) {
+            if let name = Dialogs.renamePerson(current: person.displayName) { store.rename(person.id, to: name) }
+        }
+        Button(L.t("people.menu.merge")) {
+            let others = store.visible.filter { $0.id != person.id }
+            if let i = Dialogs.choose(title: L.t("people.menu.merge"), text: L.t("people.mergewith.text", person.displayName), options: others.map { $0.displayName },
+                                      button: L.t("people.merge.yes")) { store.merge(person.id, with: others[i].id) }
+        }
+        if person.identities.count > 1 { Button(L.t("people.menu.split")) { store.split(person.id) } }
+        Divider()
+        Button(L.t("people.menu.remove")) { store.remove(person.id) }
+        Button(L.t("people.menu.hide")) {
+            if Dialogs.confirm(title: L.t("people.hide.title", person.displayName), text: L.t("people.hide.text"), button: L.t("people.hide.confirm")) { store.hide(person.id) }
+        }
+    }
+}
+
+/// Pied de la vue Personnes : séparateur, titre « Services », puis les comptes en tuiles de 26 (point rouge si non lus) et « + ».
+/// Trop de comptes pour la largeur : la dernière place devient « ⋯ », qui passe à la vue Services.
+struct PeopleServicesStrip: View {
+    @ObservedObject var model: AppModel
+
+    private func tile(_ a: Account) -> some View {
+        let s = model.sessions[a.id]
+        return ZStack(alignment: .topTrailing) {
+            ServiceTile(account: a, icon: s?.icon, size: 26).glyph(0.46)
+            if (s?.unread ?? 0) > 0 { Circle().fill(Theme.red).frame(width: 8, height: 8).background(Circle().fill(Theme.ring).padding(-2)).offset(x: 2, y: -2) }
+        }
+        .frame(width: 26, height: 26)
+        .contentShape(Rectangle())
+        .onTapGesture { model.select(a.id, launch: true) }
+        .contextMenu { if let s { AccountMenu(model: model, session: s, account: a) } }
+        .help(a.displayName + (a.label.isEmpty ? "" : " · \(a.label)"))
+        .accessibilityLabel(a.displayName).accessibilityAddTraits(.isButton)
+    }
+
+    private func button(_ symbol: String, tint: Color, weight: Font.Weight, help: String, action: @escaping () -> Void) -> some View {
+        Image(systemName: symbol).font(.system(size: 13, weight: weight)).foregroundStyle(tint)
+            .frame(width: 26, height: 26)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.fill))
+            .contentShape(Rectangle())
+            .onTapGesture(perform: action)
+            .help(help).accessibilityLabel(help).accessibilityAddTraits(.isButton)
+    }
+
+    private func strip(width: CGFloat) -> some View {
+        let all = model.ordered
+        let slots = max(2, Int((width + 9) / 35)) - 1          // tuiles de 26, écart 9 ; une place est celle du « + »
+        let overflow = all.count > slots
+        let shown = overflow ? Array(all.prefix(slots - 1)) : all
+        return HStack(spacing: 9) {
+            ForEach(shown) { tile($0) }
+            if overflow { button("ellipsis", tint: Theme.text2, weight: .semibold, help: L.t("mb.all")) { model.switchView(.services) } }
+            button("plus", tint: Color.accentColor, weight: .bold, help: L.t("side.add")) { withAnimation(.spring(response: 0.35, dampingFraction: 1)) { model.showAdd = true } }
+        }
+        .frame(width: width, alignment: .leading)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(L.t("set.tab.services")).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.text2).padding(.horizontal, 2).padding(.bottom, 8)
+            GeometryReader { g in strip(width: g.size.width) }.frame(height: 26)
+        }
+        .padding(.horizontal, 4).padding(.top, 10)
+        .overlay(alignment: .top) { Rectangle().fill(Theme.sep).frame(height: 0.5) }
+        .padding(.horizontal, 10).padding(.bottom, 10)
     }
 }
 
@@ -284,12 +519,27 @@ struct AccountMenu: View {
 
 // MARK: - Icônes seules (C3) : panneau de verre de 64 px
 
+/// Bouton rond du haut du rail (C3) : il alterne Personnes et Services.
+struct RailViewButton: View {
+    @ObservedObject var model: AppModel
+    var body: some View {
+        let people = model.sidebarView == .people
+        Image(systemName: people ? "person" : "square.grid.2x2").font(.system(size: 14)).foregroundStyle(Theme.text2)
+            .frame(width: 40, height: 28).background(Capsule().fill(Theme.fill)).contentShape(Capsule())
+            .onTapGesture { model.switchView(people ? .services : .people) }
+            .help(L.t(people ? "people.toservices" : "people.topeople")).accessibilityLabel(L.t(people ? "people.toservices" : "people.topeople"))
+            .accessibilityAddTraits(.isButton)
+            .padding(.bottom, 10)
+    }
+}
+
 struct RailContent: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
         VStack(spacing: 0) {
             Color.clear.frame(height: M.topRow)
+            if !model.accounts.isEmpty { RailViewButton(model: model) }
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 10) {
                     ForEach(Array(model.sections.enumerated()), id: \.element.id) { i, section in
@@ -381,6 +631,96 @@ struct RailItem: View {
         }
         .contextMenu { AccountMenu(model: model, session: session, account: account) }
         .accessibilityLabel(account.displayName + (account.label.isEmpty ? "" : " \(account.label)"))
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+// MARK: - Icônes seules, vue Personnes (C3)
+
+/// Le rail de 64 px : le bouton rond, les personnes qui attendent (avatar 38, pastille du service, compteur sur l'angle),
+/// puis les comptes qui ont du nouveau en tuiles de 24, et « + ».
+struct PeopleRail: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject private var store = PeopleStore.shared
+
+    var body: some View {
+        let fresh = model.ordered.filter { (model.sessions[$0.id]?.unread ?? 0) > 0 }
+        VStack(spacing: 0) {
+            Color.clear.frame(height: M.topRow)
+            RailViewButton(model: model)
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 10) {
+                    ForEach(store.waiting) { PersonRailItem(model: model, person: $0) }
+                }
+                .padding(.vertical, 6).frame(maxWidth: .infinity)
+            }
+            VStack(spacing: 8) {
+                if !fresh.isEmpty { Rectangle().fill(Theme.sep).frame(width: 28, height: 0.5).padding(.bottom, 2) }
+                ForEach(fresh) { a in
+                    ServiceTile(account: a, icon: model.sessions[a.id]?.icon, size: 24).glyph(0.46)
+                        .contentShape(Rectangle())
+                        .onTapGesture { model.select(a.id, launch: true) }
+                        .help(a.displayName).accessibilityLabel(a.displayName).accessibilityAddTraits(.isButton)
+                }
+                Button { withAnimation(.spring(response: 0.35, dampingFraction: 1)) { model.showAdd = true } } label: {
+                    Image(systemName: "plus").font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.accentColor)
+                        .frame(width: 34, height: 34).background(Circle().fill(Theme.fill)).contentShape(Circle())
+                }
+                .buttonStyle(.plain).help(L.t("side.add")).accessibilityLabel(L.t("side.add")).padding(.top, 4)
+            }
+            .padding(.top, 8).padding(.bottom, 10)
+        }
+        .frame(width: M.rail)
+    }
+}
+
+struct PersonRailItem: View {
+    @ObservedObject var model: AppModel
+    let person: Person
+    @State private var hover = false
+    @State private var box = AnchorBox()
+    private var selected: Bool { model.currentPersonID == person.id }
+
+    private var midY: CGFloat {
+        guard let v = box.view, let w = v.window else { return 0 }
+        return w.frame.height - v.convert(v.bounds, to: nil).midY
+    }
+
+    private var tip: RailTip {
+        let service = person.lastAccount.flatMap { id in model.accounts.first { $0.id == id }?.displayName } ?? ""
+        return RailTip(id: person.id, title: L.t("people.in", person.displayName, service), detail: person.preview.isEmpty ? nil : person.preview, y: midY)
+    }
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            PersonAvatar(person: person, size: 38, badge: 15)
+                .padding(3).frame(width: 44, height: 44)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(selected ? Theme.fill2 : hover ? Theme.fill : .clear))
+            if person.count > 0 {
+                Text(person.count > 99 ? "99+" : "\(person.count)")
+                    .font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundStyle(.white)
+                    .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
+                    .background(Capsule().fill(Theme.red))
+                    .overlay(Capsule().stroke(Theme.ring, lineWidth: 2))
+                    .offset(x: 4, y: -2)
+            }
+        }
+        .frame(width: 44, height: 44)
+        .contentShape(Rectangle())
+        .background(TileAnchor(box: box))
+        .onAppear {
+            // essai : SOCIALS_TIP=person:<nom> affiche l'infobulle sans survol
+            if ProcessInfo.processInfo.environment["SOCIALS_TIP"] == "person:" + person.displayName {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { model.railTip = tip }
+            }
+        }
+        .onHover { inside in
+            hover = inside
+            if inside { model.railTip = tip } else if model.railTip?.id == person.id { model.railTip = nil }
+        }
+        .onTapGesture { PeopleStore.shared.open(person.id) }
+        .contextMenu { PersonMenu(person: person) }
+        .accessibilityLabel(person.displayName)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 }
