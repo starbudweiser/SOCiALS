@@ -32,8 +32,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     func applicationDidFinishLaunching(_ n: Notification) {
         if Bundle.main.bundleURL.pathExtension == "app" { UNUserNotificationCenter.current().delegate = NotifierDelegate.shared }
         buildMenus()
-        if args.contains("--collapsed") { AppModel.shared.collapsed = true }
-        if args.contains("--expanded") { AppModel.shared.collapsed = false }
+        if args.contains("--collapsed") { AppModel.shared.compact = true }
+        if args.contains("--expanded") { AppModel.shared.compact = false }
+        if args.contains("--hidden") { AppModel.shared.sidebarHidden = true }
+        if args.contains("--shown") { AppModel.shared.sidebarHidden = false }
         AppModel.shared.load()
         Presence.shared.openMain = { [weak self] in self?.openMainWindow() }
         Presence.shared.apply()
@@ -44,7 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if !Browser.isDev { engine.start() }
         engine.installAppMenuItem()
 
-        let wantsCapture = arg("--capture") != nil || arg("--capture-settings") != nil || arg("--capture-about") != nil
+        let wantsCapture = arg("--capture") != nil || arg("--capture-settings") != nil || arg("--capture-about") != nil || arg("--hittest") != nil
         if wantsCapture { runCaptures() }
         else if !silent && !launchedAsLoginItem { openMainWindow() }
     }
@@ -137,10 +139,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     // MARK: essais sans fenêtre au premier plan
 
     private func runCaptures() {
-        if arg("--capture") != nil { openMainWindow() }
+        if arg("--capture") != nil || arg("--hittest") != nil { openMainWindow() }
         if args.contains("--add") { AppModel.shared.showAdd = true }
         if arg("--capture-settings") != nil { showSettings(tab: Int(arg("--tab") ?? "0") ?? 0) }
         DispatchQueue.main.asyncAfter(deadline: .now() + (Double(arg("--wait") ?? "") ?? 3.5)) { [self] in
+            if let spec = arg("--hittest") { printHit(spec) }
             snapshot(arg("--capture").flatMap { _ in mainWindow }, to: arg("--capture")) { [self] in
                 snapshot(arg("--capture-settings").flatMap { _ in settingsWindow }, to: arg("--capture-settings")) { [self] in
                     if let p = arg("--capture-about") {
@@ -149,6 +152,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                     } else { NSApp.terminate(nil) }
                 }
             }
+        }
+    }
+
+    /// `--hittest "x,y;x,y"` (depuis le coin haut gauche de la fenêtre) : quelle vue recevrait le clic à ce point.
+    private func printHit(_ spec: String) {
+        guard let w = mainWindow, let root = w.contentView?.superview else { print("hit: pas de fenêtre"); return }
+        for part in spec.split(separator: ";") {
+            let xy = part.split(separator: ",").compactMap { Double($0) }
+            guard xy.count == 2 else { continue }
+            var chain: [String] = []
+            var v = root.hitTest(NSPoint(x: xy[0], y: w.frame.height - xy[1]))
+            while let c = v, chain.count < 4 {
+                let f = c.convert(c.bounds, to: nil)
+                chain.append("\(type(of: c)) [\(Int(f.minX)),\(Int(w.frame.height - f.maxY))  \(Int(f.width))×\(Int(f.height))]"); v = c.superview
+            }
+            print("hit \(part) : \(chain.joined(separator: " < "))")
         }
     }
 
@@ -264,7 +283,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     func validateMenuItem(_ it: NSMenuItem) -> Bool {
-        if it === sidebarItem { it.title = L.t(AppModel.shared.collapsed ? "view.sidebar.show" : "view.sidebar.hide") }
+        if it === sidebarItem { it.title = L.t(AppModel.shared.sidebarHidden ? "view.sidebar.show" : "view.sidebar.hide") }
         if [#selector(reload), #selector(goBack), #selector(goForward), #selector(zoomIn), #selector(zoomOut), #selector(zoomReset), #selector(sleepThis)].contains(it.action ?? Selector(("")))
         { return AppModel.shared.selected != nil }
         return true

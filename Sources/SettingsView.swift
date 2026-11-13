@@ -116,6 +116,7 @@ private struct GeneralTab: View {
     @AppStorage("badgeStyle") private var badge = "count"
     @AppStorage("lang") private var lang = "auto"
     @AppStorage("autoUpdate") private var autoUpdate = true
+    @ObservedObject private var model = AppModel.shared
     @State private var login = SMAppService.mainApp.status == .enabled
 
     private var lastCheck: String {
@@ -145,6 +146,14 @@ private struct GeneralTab: View {
                         login = v
                         if v { try? SMAppService.mainApp.register() } else { try? SMAppService.mainApp.unregister() }
                     }))
+                }
+            }
+            SGroup(title: L.t("set.display")) {
+                SRow {
+                    LabelBlock(title: L.t("set.sidebar"), subtitle: L.t("set.sidebar.sub"))
+                    Spacer(minLength: 8)
+                    CapsuleSegmented(options: [(false, L.t("set.sidebar.full")), (true, L.t("set.sidebar.icons"))],
+                                     selection: Binding(get: { model.compact }, set: { v in withAnimation(.spring(response: 0.38, dampingFraction: 1)) { model.compact = v } }))
                 }
             }
             SGroup(title: L.t("set.lang.group")) {

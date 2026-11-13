@@ -29,8 +29,8 @@ struct ToolbarView: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            if model.collapsed {
-                IconButton(symbol: "sidebar.left", help: L.t("side.expand")) { model.toggleSidebar() }
+            if model.compact || model.sidebarHidden {
+                IconButton(symbol: "sidebar.left", help: L.t(model.sidebarHidden ? "side.expand" : "side.collapse")) { model.toggleSidebar() }
             }
             if let s = model.selected, let a = model.accounts.first(where: { $0.id == s.id }) {
                 SessionBar(session: s, account: a)
@@ -59,7 +59,8 @@ struct ToolbarView: View {
             .buttonStyle(.plain)
             .popover(isPresented: $model.showQuick, arrowEdge: .bottom) { QuickSwitcher(model: model) }
         }
-        .padding(.horizontal, 14)
+        .padding(.leading, model.sidebarHidden ? 86 : 14)      // barre masquée : de la place pour les trois boutons de la fenêtre
+        .padding(.trailing, 14)
         .frame(height: M.bar)
         .background(ZStack { VisualEffect(material: .headerView, blending: .withinWindow); DragRegion() })
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.sep).frame(height: 0.5) }

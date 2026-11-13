@@ -131,26 +131,73 @@ struct CountBadge: View {
 
 // MARK: - Contrôles
 
+/// Zone cliquable AppKit, posée au-dessus du dessin SwiftUI. Sur macOS récent, la liste défilante de la barre latérale
+/// s'étend jusqu'au haut de la fenêtre, sous la barre du haut, et reçoit à la place les clics des boutons SwiftUI qui s'y
+/// trouvent : ces boutons passent donc par une vue AppKit, qui est au-dessus.
+struct AppKitClick: NSViewRepresentable {
+    @Binding var hover: Bool
+    @Binding var down: Bool
+    var help: String
+    var action: () -> Void
+
+    final class V: NSView {
+        var onHover: (Bool) -> Void = { _ in }
+        var onDown: (Bool) -> Void = { _ in }
+        var onClick: () -> Void = {}
+        override var mouseDownCanMoveWindow: Bool { false }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func updateTrackingAreas() {
+            trackingAreas.forEach(removeTrackingArea)
+            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+            super.updateTrackingAreas()
+        }
+        override func mouseEntered(with e: NSEvent) { onHover(true) }
+        override func mouseExited(with e: NSEvent) { onHover(false) }
+        override func mouseDown(with e: NSEvent) { onDown(true) }
+        override func mouseUp(with e: NSEvent) {
+            onDown(false)
+            if bounds.contains(convert(e.locationInWindow, from: nil)) { onClick() }
+        }
+    }
+
+    func makeNSView(context: Context) -> V { V() }
+    func updateNSView(_ v: V, context: Context) {
+        v.onHover = { hover = $0 }
+        v.onDown = { down = $0 }
+        v.onClick = action
+        v.toolTip = help.isEmpty ? nil : help
+    }
+}
+
 struct IconButton: View {
     let symbol: String
     var size: CGFloat = 30
     var help: String = ""
+    /// Clic reçu par une vue AppKit (boutons que la liste défilante de la barre latérale recouvre).
+    var appKit = false
     var action: () -> Void
     @State private var hover = false
     @State private var down = false
     var body: some View {
-        Image(systemName: symbol)
+        let icon = Image(systemName: symbol)
             .font(.system(size: 14, weight: .regular))
             .foregroundStyle(Theme.text2)
             .frame(width: size, height: size)
             .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(down ? Theme.fill2 : hover ? Theme.fill : .clear))
             .contentShape(Rectangle())
-            .onHover { hover = $0 }
-            .gesture(DragGesture(minimumDistance: 0).onChanged { _ in down = true }.onEnded { v in
-                down = false
-                if abs(v.translation.width) < size, abs(v.translation.height) < size { action() }
-            })
-            .help(help)
+        Group {
+            if appKit {
+                icon.overlay(AppKitClick(hover: $hover, down: $down, help: help, action: action))
+            } else {
+                icon
+                    .onHover { hover = $0 }
+                    .gesture(DragGesture(minimumDistance: 0).onChanged { _ in down = true }.onEnded { v in
+                        down = false
+                        if abs(v.translation.width) < size, abs(v.translation.height) < size { action() }
+                    })
+                    .help(help)
+            }
+        }
             .accessibilityLabel(help)
             .accessibilityAddTraits(.isButton)
     }

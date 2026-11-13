@@ -4,18 +4,22 @@ import SwiftUI
 struct SidebarView: View {
     @ObservedObject var model: AppModel
 
+    /// Masquée, la barre glisse vers la gauche : son contenu garde sa largeur, calé à droite, et la fenêtre le rogne.
     var body: some View {
+        let w = model.compact ? M.rail : M.sidebar
         ZStack(alignment: .topLeading) {
             VisualEffect(material: .sidebar)
             DragRegion().frame(height: M.bar)
             Group {
-                if model.collapsed { RailContent(model: model).transition(.opacity) }
+                if model.compact { RailContent(model: model).transition(.opacity) }
                 else { ExpandedContent(model: model).transition(.opacity) }
             }
         }
-        .frame(width: model.collapsed ? M.rail : M.sidebar)
+        .frame(width: w)
         .overlay(alignment: .trailing) { Rectangle().fill(Theme.sep).frame(width: 0.5) }
+        .frame(width: model.sidebarHidden ? 0 : w, alignment: .trailing)
         .clipped()
+        .allowsHitTesting(!model.sidebarHidden)
     }
 }
 
@@ -25,12 +29,21 @@ struct ExpandedContent: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        VStack(spacing: 0) {
+        // la barre du haut vient APRÈS la liste dans la pile : la liste (vue AppKit) s'étend jusqu'au haut de la fenêtre,
+        // et le bouton, lui aussi une vue AppKit, doit être au-dessus pour recevoir le clic
+        ZStack(alignment: .top) {
+            sidebarBody
             HStack {
                 Spacer()
-                IconButton(symbol: "sidebar.left", help: L.t("side.collapse")) { model.toggleSidebar() }
+                IconButton(symbol: "sidebar.left", help: L.t("side.collapse"), appKit: true) { model.toggleSidebar() }
             }
             .padding(.trailing, 4).frame(height: M.bar)
+        }
+    }
+
+    private var sidebarBody: some View {
+        VStack(spacing: 0) {
+            Color.clear.frame(height: M.bar)
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(model.sections) { section in

@@ -19,7 +19,7 @@ enum Prefs {
         UserDefaults.standard.register(defaults: [
             "iconMode": "menubar", "badgeStyle": "count", "hibernate": true, "hibernateMinutes": 10, "keepAwake": true,
             "notificationsEnabled": true, "notifSound": true, "notifPreview": true, "allowMedia": true,
-            "sidebarCollapsed": false, "dnd": false,
+            "sidebarHidden": false, "dnd": false,
         ])
     }
 }
@@ -50,7 +50,9 @@ final class AppModel: ObservableObject {
     @Published var showQuick = false
     @Published var langTick = 0
     @Published var dnd: Bool { didSet { defaults.set(dnd, forKey: "dnd"); Presence.shared.refresh() } }
-    @Published var collapsed: Bool { didSet { defaults.set(collapsed, forKey: "sidebarCollapsed") } }
+    /// Barre latérale réduite aux icônes (choix des réglages) ; `sidebarHidden` : barre entièrement masquée (bouton de la barre d'outils).
+    @Published var compact: Bool { didSet { defaults.set(compact, forKey: "sidebarCompact") } }
+    @Published var sidebarHidden: Bool { didSet { defaults.set(sidebarHidden, forKey: "sidebarHidden") } }
 
     private var saveWork: DispatchWorkItem?
     private var timer: Timer?
@@ -62,7 +64,9 @@ final class AppModel: ObservableObject {
 
     private init() {
         dnd = defaults.bool(forKey: "dnd")
-        collapsed = defaults.bool(forKey: "sidebarCollapsed")
+        // l'ancien réglage « sidebarCollapsed » (barre réduite) devient « sidebarCompact »
+        compact = defaults.object(forKey: "sidebarCompact") as? Bool ?? defaults.bool(forKey: "sidebarCollapsed")
+        sidebarHidden = defaults.bool(forKey: "sidebarHidden")
         lastMode = defaults.string(forKey: "iconMode") ?? ""
         NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.defaultsChanged() }
@@ -247,5 +251,5 @@ final class AppModel: ObservableObject {
         if !mainWindowVisible { selected?.hibernate() }
     }
 
-    func toggleSidebar() { withAnimation(.spring(response: 0.38, dampingFraction: 1)) { collapsed.toggle() } }
+    func toggleSidebar() { withAnimation(.spring(response: 0.38, dampingFraction: 1)) { sidebarHidden.toggle() } }
 }
