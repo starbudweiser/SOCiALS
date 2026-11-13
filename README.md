@@ -20,7 +20,7 @@
 
 ## Design
 
-Interface « Design Apple Stephan » (section du design system Socle) : matières translucides, SF Pro, capsules, clair et sombre.
+Interface « Design Apple Stephan » (section du design system Socle) : panneau de verre flottant, capsules flottantes, contenu du service dans une carte arrondie, SF Pro, clair et sombre.
 Les maquettes validées sont dans `maquettes/index.html` ; le PDF d'archive est `docs/SOCiALS_Design_Apple_Stephan.pdf`.
 
 ## Développement
@@ -36,7 +36,10 @@ Essais sans fenêtre au premier plan (données de démonstration, rien n'est éc
 ```bash
 SOCIALS_DEMO=1 SOCIALS_DATA_DIR=/tmp/socials-test "SOCiALS DEV.app/Contents/MacOS/SOCiALS" \
   --silent --appearance dark --capture sortie.png            # fenêtre principale
-  # --collapsed | --expanded | --add | --lang it | --capture-settings sortie.png --tab 0..4 | --capture-about sortie.png
+  # --size 1160x720 | --collapsed | --expanded | --hidden | --shown | --add | --lang it
+  # --offline (page d'erreur, C6) | --loading (chargement figé à 62 %) | SOCIALS_TIP=<clé> (infobulle du mode icônes seules)
+  # --capture-settings sortie.png --tab 0..4 | --capture-about sortie.png
+  # --hittest "x,y;x,y" : quelle vue reçoit le clic à ces points (depuis le coin haut gauche de la fenêtre)
 "SOCiALS DEV.app/Contents/MacOS/SOCiALS" --icon-test icone.png  # icône de la barre de menus
 ```
 

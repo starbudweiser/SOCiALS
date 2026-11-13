@@ -49,6 +49,8 @@ final class AppModel: ObservableObject {
     @Published var showAdd = false
     @Published var showQuick = false
     @Published var langTick = 0
+    /// Infobulle du panneau en icônes seules (survol d'une tuile).
+    @Published var railTip: RailTip?
     @Published var dnd: Bool { didSet { defaults.set(dnd, forKey: "dnd"); Presence.shared.refresh() } }
     /// Barre latérale réduite aux icônes (choix des réglages) ; `sidebarHidden` : barre entièrement masquée (bouton de la barre d'outils).
     @Published var compact: Bool { didSet { defaults.set(compact, forKey: "sidebarCompact") } }
@@ -251,5 +253,5 @@ final class AppModel: ObservableObject {
         if !mainWindowVisible { selected?.hibernate() }
     }
 
-    func toggleSidebar() { withAnimation(.spring(response: 0.38, dampingFraction: 1)) { sidebarHidden.toggle() } }
+    func toggleSidebar() { withAnimation(M.spring) { sidebarHidden.toggle() } }
 }

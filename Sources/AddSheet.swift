@@ -1,10 +1,13 @@
-// SOCiALS — feuille « Ajouter un service » (maquette 3) et boîtes de dialogue communes.
+// SOCiALS — feuille « Ajouter un service » (C7 : verre de 720 px, rayon 26) et boîtes de dialogue communes.
 import SwiftUI
+
+/// Choix de la rangée de catégories de la feuille.
+private enum AddFilter: Hashable { case all, messaging, social, work, video, apps }
 
 struct AddSheet: View {
     @ObservedObject var model: AppModel
     @State private var query = ""
-    @State private var cat: Category? = nil
+    @State private var filter: AddFilter = .all
     @State private var selection: ServiceDef?
     @State private var label = ""
     @State private var urlText = ""
@@ -14,11 +17,18 @@ struct AddSheet: View {
 
     private var tiles: [ServiceDef] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        var list = Catalog.all.filter { (cat == nil || $0.cat == cat) && (q.isEmpty || $0.name.lowercased().contains(q)) }
-        if cat == nil || cat == .other {
-            if q.isEmpty || L.t("add.custom").lowercased().contains(q) { list.append(Catalog.custom) }
-            if q.isEmpty || L.t("add.customapp").lowercased().contains(q) { list.append(Catalog.customApp) }
+        var list: [ServiceDef]
+        switch filter {
+        case .all: list = Catalog.all
+        case .messaging: list = Catalog.all.filter { $0.cat == .messaging }
+        case .social: list = Catalog.all.filter { $0.cat == .social }
+        case .work: list = Catalog.all.filter { $0.cat == .work }
+        case .video: list = Catalog.all.filter { $0.cat == .video }
+        case .apps: list = Catalog.all.filter { $0.isApp }
         }
+        list = list.filter { q.isEmpty || $0.name.lowercased().contains(q) }
+        if filter == .all, q.isEmpty || L.t("add.custom").lowercased().contains(q) { list.append(Catalog.custom) }
+        if filter == .all || filter == .apps, q.isEmpty || L.t("add.customapp").lowercased().contains(q) { list.append(Catalog.customApp) }
         return list
     }
 
@@ -45,16 +55,14 @@ struct AddSheet: View {
         close()
     }
 
-    private var inputFill: Color { Theme.dyn(dark: NSColor(white: 0, alpha: 0.28), light: NSColor(white: 0, alpha: 0.06)) }
-
     private func field(_ text: Binding<String>, _ placeholder: String) -> some View {
         TextField(placeholder, text: text)
             .textFieldStyle(.plain).font(.system(size: 13))
-            .padding(.horizontal, 11).frame(width: 190, height: 30)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(inputFill))
+            .padding(.horizontal, 11).frame(width: 200, height: 30)
+            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.fill))
     }
 
-    private func formRow(_ title: String, _ hint: String?, _ content: some View) -> some View {
+    private func formRow(_ title: String, _ hint: String?, minHeight: CGFloat = 48, _ content: some View) -> some View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.system(size: 13, weight: .semibold))
@@ -63,6 +71,7 @@ struct AddSheet: View {
             Spacer(minLength: 8)
             content
         }
+        .frame(minHeight: minHeight)
     }
 
     @ViewBuilder private func tile(_ d: ServiceDef) -> some View {
@@ -70,17 +79,20 @@ struct AddSheet: View {
         Button { selection = d } label: {
             VStack(spacing: 9) {
                 if d.key == "custom" || d.key == "app" {
-                    Image(systemName: d.key == "app" ? "macwindow" : "plus").font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.text2)
-                        .frame(width: 44, height: 44)
-                        .background(RoundedRectangle(cornerRadius: 44 * 0.27, style: .continuous).strokeBorder(Theme.fill2, lineWidth: 1.5))
+                    Image(systemName: d.key == "app" ? "macwindow" : "plus").font(.system(size: 16, weight: .medium)).foregroundStyle(Theme.text2)
+                        .frame(width: 42, height: 42)
+                        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Theme.text3, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
                 } else {
-                    ServiceTile(def: d, size: 44)
+                    ServiceTile(def: d, size: 42)
                 }
                 Text(title(d)).font(.system(size: 12)).lineLimit(1)
             }
             .frame(maxWidth: .infinity).frame(height: 92)
             .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(on ? Color.accentColor.opacity(0.2) : Theme.fill))
             .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(Color.accentColor, lineWidth: on ? 2 : 0))
+            .overlay(alignment: .topTrailing) {
+                if d.isApp && d.key != "app" { Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.text2).padding(8) }
+            }
             .contentShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -89,71 +101,88 @@ struct AddSheet: View {
     }
 
     private func appHint(_ s: ServiceDef) -> String {
-        if let u = resolvedApp(s) { return L.t("add.app.found", AppLink.displayName(at: u)) }
+        if let u = resolvedApp(s) { return L.t("add.app.found", AppLink.displayName(at: u), u.deletingLastPathComponent().lastPathComponent) }
         return s.key == "app" ? L.t("add.app.none") : L.t("add.app.missing", s.name)
     }
 
-    private var sheet: some View {
-        VStack(alignment: .leading, spacing: 0) {
+    /// `maxHeight` : place restante dans la fenêtre ; la grille se raccourcit (et défile) quand la fenêtre est basse.
+    private func sheet(maxHeight: CGFloat) -> some View {
+        let list = tiles
+        let rows = max(1, (list.count + 4) / 5)
+        let natural = min(296, CGFloat(rows) * 92 + CGFloat(rows - 1) * 10)
+        // hauteur du reste de la feuille (titre, recherche, aide, formulaire, boutons) : la grille prend ce qui reste de la fenêtre
+        let form: CGFloat = 52 + (selection?.needsURL == true ? 97 : 0) + (selection?.isApp == true ? 48.5 : 0)
+        let overhead: CGFloat = 66 + 64 + (filter == .apps ? 46 : 0) + 22 + form + 50 + 20
+        return VStack(alignment: .leading, spacing: 0) {
             Text(L.t("add.title")).font(.system(size: 19, weight: .bold)).tracking(-0.2)
             Text(L.t("add.sub")).font(.system(size: 12.5)).foregroundStyle(Theme.text2).padding(.top, 3)
             HStack(spacing: 12) {
                 HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(Theme.text2)
-                    TextField(L.t("add.search"), text: $query).textFieldStyle(.plain).font(.system(size: 13)).focused($searchFocused)
+                    Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(Theme.text3)
+                    TextField(L.t("add.search"), text: $query).textFieldStyle(.plain).font(.system(size: 12.5)).focused($searchFocused)
                 }
-                .padding(.horizontal, 13).pill(height: 34)
-                CapsuleSegmented(options: [(Category?.none, L.t("add.all")), (Category?.some(.messaging), L.t("cat.messaging")), (Category?.some(.social), L.t("cat.social")),
-                                           (Category?.some(.work), L.t("cat.work")), (Category?.some(.video), L.t("cat.video"))],
-                                 selection: $cat, font: 12.5, hPad: 13)
+                .padding(.horizontal, 12).frame(height: 34)
+                .background(Capsule().fill(Theme.fill))
+                CapsuleSegmented(options: [(AddFilter.all, L.t("add.all")), (.messaging, L.t("cat.messaging")), (.social, L.t("cat.social")),
+                                           (.work, L.t("cat.work")), (.video, L.t("cat.video")), (.apps, L.t("cat.apps"))],
+                                 selection: $filter, font: 12.5, hPad: 11)
             }
             .padding(.top, 16).padding(.bottom, 14)
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 5), spacing: 10) {
-                    ForEach(tiles) { tile($0) }
+                    ForEach(list) { tile($0) }
                 }
             }
-            .frame(height: 296)
-            VStack(spacing: 10) {
+            .frame(height: min(natural, max(92, maxHeight - overhead)))
+            if filter == .apps {
+                brandText(L.t("add.apps.help")).font(.system(size: 12)).foregroundStyle(Theme.text2).lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true).padding(.init(top: 12, leading: 4, bottom: 0, trailing: 4))
+            }
+            VStack(spacing: 0) {
                 if selection?.needsURL == true {
                     formRow(L.t("add.name"), nil, field($nameText, ""))
+                    Rectangle().fill(Theme.sep).frame(height: 0.5)
                     formRow(L.t("add.url"), L.t("add.url.hint"), field($urlText, "https://"))
+                    Rectangle().fill(Theme.sep).frame(height: 0.5)
                 }
                 if let s = selection, s.isApp {
                     formRow(L.t("add.app"), appHint(s), Button(L.t("add.app.choose")) { if let u = AppLink.choose() { appURL = u } }
-                        .buttonStyle(CapsuleButtonStyle(height: 28)).font(.system(size: 12.5)))
+                        .buttonStyle(CapsuleButtonStyle(height: 28, hPad: 12, fill: Theme.fill2)).font(.system(size: 12.5)))
+                    Rectangle().fill(Theme.sep).frame(height: 0.5)
                 }
-                formRow(L.t("add.label"), L.t("add.label.hint"), field($label, L.t("add.label.ph")))
+                formRow(L.t("add.label"), L.t("add.label.hint"), minHeight: 52, field($label, L.t("add.label.ph")))
             }
-            .padding(.horizontal, 14).padding(.vertical, 12)
+            .padding(.horizontal, 14).padding(.vertical, 4)
             .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.fill))
-            .padding(.top, 16)
+            .padding(.top, 14)
             HStack(spacing: 10) {
                 Spacer()
-                Button(L.t("add.cancel")) { close() }.buttonStyle(CapsuleButtonStyle()).keyboardShortcut(.cancelAction)
+                Button(L.t("add.cancel")) { close() }.buttonStyle(CapsuleButtonStyle(height: 32, hPad: 16)).keyboardShortcut(.cancelAction)
                 Button(selection.map { L.t("add.confirm", title($0)) } ?? L.t("add.confirm.none")) { add() }
-                    .buttonStyle(CapsuleButtonStyle(prominent: true)).keyboardShortcut(.defaultAction).disabled(!canAdd).opacity(canAdd ? 1 : 0.5)
+                    .buttonStyle(CapsuleButtonStyle(prominent: true, height: 32, hPad: 16)).keyboardShortcut(.defaultAction).disabled(!canAdd).opacity(canAdd ? 1 : 0.5)
             }
             .padding(.top, 18)
         }
         .padding(.init(top: 24, leading: 24, bottom: 20, trailing: 24))
-        .frame(width: 700)
-        .background(VisualEffect(material: .sheet, blending: .withinWindow))
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5))
-        .shadow(color: .black.opacity(0.35), radius: 30, y: 14)
+        .frame(width: 720)
+        .glass(radius: 26, strong: true)
     }
 
     var body: some View {
         ZStack(alignment: .top) {
-            Scrim { close() }.ignoresSafeArea()
-            sheet.padding(.top, 30)
+            GeometryReader { g in
+                let left = M.contentLeft(hidden: model.sidebarHidden, compact: model.compact)
+                Scrim(hole: model.accounts.isEmpty ? nil : CGRect(x: left, y: M.top, width: max(0, g.size.width - left - M.gap), height: max(0, g.size.height - M.top - M.gap))) { close() }
+            }
+            .ignoresSafeArea()
+            GeometryReader { g in sheet(maxHeight: max(300, g.size.height - 30 - 14)).padding(.top, 30).frame(maxWidth: .infinity, alignment: .top) }
         }
-        .onAppear { query = ""; cat = nil; selection = nil; label = ""; urlText = ""; nameText = ""; appURL = nil; searchFocused = true }
+        .onAppear { query = ""; filter = .all; selection = nil; label = ""; urlText = ""; nameText = ""; appURL = nil; searchFocused = true }
         .onChange(of: selection?.key) { _, _ in appURL = nil }
         .task {
-            // essais sans clic : SOCIALS_ADD_SELECT=<clé du service> présélectionne sa pastille
+            // essais sans clic : SOCIALS_ADD_SELECT=<clé du service> présélectionne sa pastille ; SOCIALS_ADD_FILTER=apps ouvre « Applis du Mac »
             if let k = ProcessInfo.processInfo.environment["SOCIALS_ADD_SELECT"] { selection = Catalog.all.first { $0.key == k } ?? (k == "app" ? Catalog.customApp : nil) }
+            if ProcessInfo.processInfo.environment["SOCIALS_ADD_FILTER"] == "apps" { filter = .apps }
         }
     }
 }
@@ -186,17 +215,31 @@ enum Dialogs {
     }
 }
 
-/// Voile derrière la feuille : une vue AppKit, pour passer au-dessus de la vue WebKit (qui, sinon, resterait devant).
+/// Voile derrière la feuille : une vue AppKit, pour passer au-dessus des vues du panneau. `hole` laisse libre la carte de contenu
+/// (repère depuis le haut gauche, coins arrondis), que voile `WebHostView` lui-même : un seul voile partout, aux coins de la carte.
 struct Scrim: NSViewRepresentable {
+    var hole: CGRect? = nil
+    var holeRadius: CGFloat = M.cardRadius
     var onTap: () -> Void
     final class V: NSView {
         var onTap: (() -> Void)?
+        var hole: CGRect? { didSet { needsLayout = true } }
+        var holeRadius: CGFloat = 0
         override func mouseDown(with event: NSEvent) { onTap?() }
+        override var wantsUpdateLayer: Bool { true }
+        override func updateLayer() { layer?.backgroundColor = Theme.scrimNS.cgColor }   // 34 % en sombre, 22 % en clair
+        override func layout() {
+            super.layout()
+            guard let h = hole else { layer?.mask = nil; return }
+            let r = CGRect(x: h.minX, y: bounds.height - h.maxY, width: h.width, height: h.height)   // repère du calque : origine en bas
+            let path = CGMutablePath(); path.addRect(bounds); path.addRoundedRect(in: r, cornerWidth: holeRadius, cornerHeight: holeRadius)
+            let m = CAShapeLayer(); m.frame = bounds; m.path = path; m.fillRule = .evenOdd
+            layer?.mask = m
+        }
     }
     func makeNSView(context: Context) -> V {
         let v = V(); v.wantsLayer = true
-        v.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.34).cgColor
-        v.onTap = onTap; return v
+        v.onTap = onTap; v.hole = hole; v.holeRadius = holeRadius; return v
     }
-    func updateNSView(_ v: V, context: Context) { v.onTap = onTap }
+    func updateNSView(_ v: V, context: Context) { v.onTap = onTap; v.holeRadius = holeRadius; v.hole = hole }
 }

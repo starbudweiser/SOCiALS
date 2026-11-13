@@ -3,11 +3,26 @@
 import AppKit
 import SwiftUI
 
+/// Mesures de la charpente (maquettes C1 à C9 de la refonte, étape 1) : panneau de verre flottant, capsules, carte de contenu.
 enum M {
-    static let sidebar: CGFloat = 236
-    static let rail: CGFloat = 72
-    static let bar: CGFloat = 52
-    static let rowHeight: CGFloat = 30
+    static let panel: CGFloat = 300       // barre latérale complète
+    static let rail: CGFloat = 64         // icônes seules
+    static let gap: CGFloat = 8           // marge du panneau et de la carte avec les bords de la fenêtre
+    static let panelRadius: CGFloat = 13
+    static let cardRadius: CGFloat = 12
+    static let top: CGFloat = 60          // haut de la carte de contenu : la bande des capsules est au-dessus
+    static let topRow: CGFloat = 46       // rangée du haut du panneau : boutons de la fenêtre, bouton de barre latérale
+    static let rowHeight: CGFloat = 32
+    static let idHeight: CGFloat = 44     // capsule d'identité
+    static let barItem: CGFloat = 36      // groupe de navigation, boutons ronds, « Aller à… »
+    static let hiddenLeading: CGFloat = 86 // barre masquée : le bouton rond se place après les boutons de la fenêtre
+
+    /// Bord gauche de la carte de contenu (et de la barre d'outils) selon l'état de la barre latérale.
+    static func contentLeft(hidden: Bool, compact: Bool) -> CGFloat { hidden ? gap : gap + (compact ? rail : panel) + gap }
+
+    /// Ressort de 0,38 s sans rebond ; avec « réduire les animations », un simple fondu.
+    static var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    static var spring: Animation { reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.38, dampingFraction: 1) }
 }
 
 enum Theme {
@@ -23,6 +38,15 @@ enum Theme {
     static let text3 = Color(nsColor: .tertiaryLabelColor)
     static let red = Color(nsColor: .systemRed)
     static let green = Color(nsColor: .systemGreen)
+    /// Fonds de la maquette : fenêtre (`--chat`), carte de contenu (`--win`), anneau des pastilles (`--ring`), état « hors connexion » (`--orange`).
+    static let chatNS = NSColor(name: nil) { a in a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(srgbRed: 0x13 / 255, green: 0x13 / 255, blue: 0x16 / 255, alpha: 1) : NSColor(srgbRed: 0xf5 / 255, green: 0xf5 / 255, blue: 0xf7 / 255, alpha: 1) }
+    static let chat = Color(nsColor: chatNS)
+    static let winNS = NSColor(name: nil) { a in a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(srgbRed: 0x1c / 255, green: 0x1c / 255, blue: 0x1f / 255, alpha: 1) : .white }
+    static let win = Color(nsColor: winNS)
+    static let ring = dyn(dark: NSColor(srgbRed: 0x2b / 255, green: 0x2b / 255, blue: 0x31 / 255, alpha: 1), light: NSColor(srgbRed: 0xee / 255, green: 0xee / 255, blue: 0xf2 / 255, alpha: 1))
+    static let orange = dyn(dark: NSColor(srgbRed: 1, green: 0x9f / 255, blue: 0x0a / 255, alpha: 1), light: NSColor(srgbRed: 0xc4 / 255, green: 0x6a / 255, blue: 0, alpha: 1))
+    /// Voile de la feuille d'ajout (`--scrim`).
+    static let scrimNS = NSColor(name: nil) { a in NSColor.black.withAlphaComponent(a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? 0.34 : 0.22) }
     /// Lettre minuscule du nom de l'appli (règle « Nom de l'appli ») : #8b7bff en sombre, #5b4be0 en clair.
     static let indigo = dyn(dark: NSColor(srgbRed: 0x8b / 255, green: 0x7b / 255, blue: 1, alpha: 1), light: NSColor(srgbRed: 0x5b / 255, green: 0x4b / 255, blue: 0xe0 / 255, alpha: 1))
     static let indigoNS = NSColor(name: nil) { a in
@@ -66,6 +90,85 @@ struct VisualEffect: NSViewRepresentable {
     func updateNSView(_ v: NSVisualEffectView, context: Context) { v.material = material; v.blendingMode = blending }
 }
 
+// MARK: - Verre
+
+/// Matière de verre des maquettes : `NSGlassEffectView` (macOS 26 et plus, coins par `cornerRadius`) ; de macOS 14 à 25,
+/// un `NSVisualEffectView` arrondi, auquel `glass(radius:)` ajoute le filet et l'ombre.
+struct GlassBackground: NSViewRepresentable {
+    var radius: CGFloat
+    /// Verre plus dense (feuille d'ajout, infobulle) : `--glass2` des maquettes.
+    var strong = false
+
+    /// `SOCIALS_NOGLASS=1` force le repli, pour l'essayer sur un Mac récent.
+    static var native: Bool {
+        if #available(macOS 26.0, *) { return ProcessInfo.processInfo.environment["SOCIALS_NOGLASS"] != "1" }
+        return false
+    }
+
+    private static func mask(_ r: CGFloat) -> NSImage {
+        let d = r * 2 + 1
+        let img = NSImage(size: NSSize(width: d, height: d), flipped: false) { rect in
+            NSColor.black.setFill(); NSBezierPath(roundedRect: rect, xRadius: r, yRadius: r).fill(); return true
+        }
+        img.capInsets = NSEdgeInsets(top: r, left: r, bottom: r, right: r)
+        img.resizingMode = .stretch
+        return img
+    }
+
+    private static let strongTint = NSColor(name: nil) { a in
+        a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 0.23, alpha: 0.72) : NSColor(white: 1, alpha: 0.80)
+    }
+
+    func makeNSView(context: Context) -> NSView {
+        if #available(macOS 26.0, *), Self.native {
+            let g = NSGlassEffectView()
+            g.cornerRadius = radius
+            g.tintColor = strong ? Self.strongTint : nil
+            return g
+        }
+        let v = NSVisualEffectView()
+        v.material = strong ? .menu : .sidebar
+        v.blendingMode = .behindWindow
+        v.state = .followsWindowActiveState
+        v.maskImage = Self.mask(radius)
+        return v
+    }
+
+    func updateNSView(_ v: NSView, context: Context) {
+        if #available(macOS 26.0, *), let g = v as? NSGlassEffectView {
+            g.cornerRadius = radius
+            g.tintColor = strong ? Self.strongTint : nil
+        } else if let e = v as? NSVisualEffectView {
+            e.maskImage = Self.mask(radius)
+        }
+    }
+}
+
+private struct GlassModifier: ViewModifier {
+    var radius: CGFloat
+    var strong: Bool
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        content
+            .background {
+                ZStack {
+                    if !GlassBackground.native {
+                        // ombre portée hors du panneau seulement (le verre est translucide : elle ne doit pas le traverser)
+                        shape.fill(Color.black).shadow(color: .black.opacity(0.16), radius: 15, y: 10)
+                            .mask { Rectangle().padding(-60).overlay { shape.fill(Color.black).blendMode(.destinationOut) }.compositingGroup() }
+                    }
+                    GlassBackground(radius: radius, strong: strong)
+                }
+            }
+            .overlay { if !GlassBackground.native { shape.strokeBorder(Theme.sep, lineWidth: 0.5).allowsHitTesting(false) } }
+    }
+}
+
+extension View {
+    /// Fond de verre arrondi (panneau, capsules flottantes, feuille).
+    func glass(radius: CGFloat, strong: Bool = false) -> some View { modifier(GlassModifier(radius: radius, strong: strong)) }
+}
+
 /// Zone qui déplace la fenêtre (fond des barres, sans barre de titre visible).
 struct DragRegion: NSViewRepresentable {
     final class V: NSView { override var mouseDownCanMoveWindow: Bool { true } }
@@ -89,16 +192,19 @@ struct ServiceTile: View {
         self.padded = account.isApp && icon != nil
     }
 
-    private var colors: [Color] {
-        if let d = def, d.key != "custom" { return d.colors.map { Color(hex: $0) } }
+    /// Couleurs de la tuile en hexadécimal (une valeur, ou un dégradé du bas-gauche vers le haut-droit) : aussi utilisées par la page d'erreur.
+    static func hexColors(def: ServiceDef?, name: String) -> [String] {
+        if let d = def, d.key != "custom" { return d.colors }
         let palette = ["#6364ff", "#0ea5a4", "#e0689a", "#f59e0b", "#3b82f6", "#10b981", "#7a5af8"]
         let h = name.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xffff }
-        return [Color(hex: palette[h % palette.count])]
+        return [palette[h % palette.count]]
     }
-    private var glyph: String {
+    static func glyph(def: ServiceDef?, name: String) -> String {
         if let d = def, d.key != "custom" { return d.glyph }
         return name.first.map { String($0).uppercased() } ?? "+"
     }
+    private var colors: [Color] { Self.hexColors(def: def, name: name).map { Color(hex: $0) } }
+    private var glyph: String { Self.glyph(def: def, name: name) }
 
     var body: some View {
         ZStack {
@@ -169,8 +275,27 @@ struct AppKitClick: NSViewRepresentable {
     }
 }
 
+/// Glyphe « réglages » des maquettes : deux curseurs (traits de 1,7 sur 16 × 16).
+struct SlidersGlyph: View {
+    var body: some View {
+        Canvas { ctx, size in
+            let k = size.width / 16
+            var p = Path()
+            for (a, b) in [((2.5, 4.5), (9.5, 4.5)), ((12.5, 4.5), (13.5, 4.5)), ((2.5, 11.5), (3.5, 11.5)), ((6.5, 11.5), (13.5, 11.5))] {
+                p.move(to: CGPoint(x: a.0 * k, y: a.1 * k)); p.addLine(to: CGPoint(x: b.0 * k, y: b.1 * k))
+            }
+            p.addEllipse(in: CGRect(x: (11 - 1.5) * k, y: (4.5 - 1.5) * k, width: 3 * k, height: 3 * k))
+            p.addEllipse(in: CGRect(x: (5 - 1.5) * k, y: (11.5 - 1.5) * k, width: 3 * k, height: 3 * k))
+            ctx.stroke(p, with: .foreground, style: StrokeStyle(lineWidth: 1.7 * k, lineCap: .round, lineJoin: .round))
+        }
+        .frame(width: 16, height: 16)
+    }
+}
+
 struct IconButton: View {
     let symbol: String
+    /// Glyphe dessiné à la place du symbole système.
+    var glyph: AnyView? = nil
     var size: CGFloat = 30
     var help: String = ""
     /// Clic reçu par une vue AppKit (boutons que la liste défilante de la barre latérale recouvre).
@@ -179,8 +304,7 @@ struct IconButton: View {
     @State private var hover = false
     @State private var down = false
     var body: some View {
-        let icon = Image(systemName: symbol)
-            .font(.system(size: 14, weight: .regular))
+        let icon = Group { if let glyph { glyph } else { Image(systemName: symbol).font(.system(size: 14, weight: .regular)) } }
             .foregroundStyle(Theme.text2)
             .frame(width: size, height: size)
             .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(down ? Theme.fill2 : hover ? Theme.fill : .clear))
@@ -203,17 +327,40 @@ struct IconButton: View {
     }
 }
 
+/// Bouton d'un groupe de verre de la barre d'outils (navigation) : zone de 32 × 30, survol discret.
+struct BarButton: View {
+    let symbol: String
+    let help: String
+    var enabled = true
+    var action: () -> Void
+    @State private var hover = false
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 13.5)).foregroundStyle(Theme.text2)
+                .frame(width: 32, height: 30)
+                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(hover && enabled ? Theme.fill : .clear))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).disabled(!enabled).opacity(enabled ? 1 : 0.35)
+        .onHover { hover = $0 }
+        .help(help).accessibilityLabel(help)
+    }
+}
+
 /// Capsule d'action : remplissage discret, ou accent pour l'action par défaut.
 struct CapsuleButtonStyle: ButtonStyle {
     var prominent = false
     var height: CGFloat = 32
+    var hPad: CGFloat = 18
+    /// Remplissage de la capsule secondaire : `Theme.fill` (par défaut des maquettes) ou `Theme.fill2` sur un fond déjà rempli.
+    var fill: Color = Theme.fill
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 13, weight: .medium))
             .foregroundStyle(prominent ? Color.white : Color.primary)
-            .padding(.horizontal, 18)
+            .padding(.horizontal, hPad)
             .frame(height: height)
-            .background(Capsule().fill(prominent ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Theme.fill2)))
+            .background(Capsule().fill(prominent ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(fill)))
             .opacity(configuration.isPressed ? 0.85 : 1)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
@@ -252,22 +399,25 @@ struct CapsuleSegmented<T: Hashable>: View {
     @Binding var selection: T
     var font: CGFloat = 12
     var hPad: CGFloat = 11
+    /// Largeur totale : les choix se la partagent à parts égales (réglages) ; sans elle, chacun prend la place de son texte.
+    var width: CGFloat? = nil
     var body: some View {
         HStack(spacing: 0) {
             ForEach(options, id: \.0) { value, label in
                 Text(label)
-                    .font(.system(size: font))
+                    .font(.system(size: font, weight: .medium))
+                    .lineLimit(1)
                     .foregroundStyle(selection == value ? Color.primary : Theme.text2)
-                    .padding(.horizontal, hPad).padding(.vertical, 4)
-                    .background(Capsule().fill(selection == value ? Color(nsColor: .controlBackgroundColor).opacity(0.001) : .clear))
-                    .background(Capsule().fill(selection == value ? Theme.fill2 : .clear))
+                    .padding(.horizontal, width == nil ? hPad : 0).frame(maxWidth: width == nil ? nil : .infinity).frame(height: 24 + (font > 12 ? 4 : 0))
+                    .background(Capsule().fill(selection == value ? Theme.fill2 : .clear).shadow(color: .black.opacity(selection == value ? 0.12 : 0), radius: 1, y: 1))
                     .contentShape(Capsule())
                     .onTapGesture { withAnimation(.easeOut(duration: 0.12)) { selection = value } }
             }
         }
         .padding(2)
         .background(Capsule().fill(Theme.fill))
-        .fixedSize()
+        .frame(width: width)
+        .fixedSize(horizontal: width == nil, vertical: true)
     }
 }
 
@@ -284,11 +434,11 @@ struct PopupPill<T: Hashable>: View {
             }
         } label: {
             HStack(spacing: 8) {
-                Text(options.first { $0.0 == selection }?.1 ?? "").font(.system(size: 12.5))
+                Text(options.first { $0.0 == selection }?.1 ?? "").font(.system(size: 12, weight: .medium))
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.text2)
             }
-            .padding(.leading, 13).padding(.trailing, 9).frame(height: 24)
-            .background(Capsule().fill(Theme.fill2))
+            .padding(.leading, 11).padding(.trailing, 8).frame(height: 24)
+            .background(Capsule().fill(Theme.fill))
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
     }

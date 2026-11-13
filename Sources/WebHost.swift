@@ -2,6 +2,7 @@
 // pastille de non lus (lue dans le titre de la page), notifications, téléchargements et fenêtres de connexion.
 import AppKit
 import Darwin
+import Network
 import UserNotifications
 import WebKit
 
@@ -228,6 +229,37 @@ final class DownloadHandler: NSObject, WKDownloadDelegate {
     }
 }
 
+// MARK: - Retour du réseau
+
+/// Surveille le réseau : au retour de la connexion, les services dont le chargement a échoué se rechargent d'eux-mêmes.
+@MainActor
+final class NetWatch {
+    static let shared = NetWatch()
+    private let monitor = NWPathMonitor()
+    private var started = false
+    private var online = true
+    private var observers: [UUID: () -> Void] = [:]
+
+    func observe(_ id: UUID, _ retry: @escaping () -> Void) {
+        observers[id] = retry
+        guard !started else { return }
+        started = true
+        monitor.pathUpdateHandler = { [weak self] path in
+            let ok = path.status == .satisfied
+            Task { @MainActor in self?.changed(ok) }
+        }
+        monitor.start(queue: DispatchQueue(label: "socials.netwatch"))
+    }
+
+    private func changed(_ ok: Bool) {
+        let returned = ok && !online
+        online = ok
+        guard returned, !DemoMode.offline else { return }
+        // le temps que la résolution des noms revienne
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.observers.values.forEach { $0() } }
+    }
+}
+
 // MARK: - La session
 
 @MainActor
@@ -252,6 +284,10 @@ final class ServiceSession: NSObject, ObservableObject, WKNavigationDelegate, WK
     @Published var canGoForward = false
     @Published var isLoading = false
     @Published var progress = 0.0
+    /// Dernier chargement échoué (page d'erreur affichée) : `offline` si le réseau était coupé.
+    struct Failure: Equatable { let offline: Bool; let target: URL }
+    @Published private(set) var failed: Failure?
+    private var expectingErrorPage = false
     @Published var icon: NSImage?
     /// Application externe : emplacement trouvé, et état (lancée ou non).
     @Published private(set) var appURL: URL?
@@ -347,7 +383,13 @@ final class ServiceSession: NSObject, ObservableObject, WKNavigationDelegate, WK
         webView = wv
         lastActive = Date()
         isLoading = true
-        if let demo = DemoContent.html(for: account.key) {
+        NetWatch.shared.observe(id) { [weak self] in self?.retryAfterFailure() }
+        if DemoMode.loading {
+            progress = 0.62                      // essai : chargement figé, rien n'est demandé au réseau
+        } else if DemoMode.offline {
+            let t = account.lastURL.flatMap(URL.init(string:)) ?? account.startURL
+            loadFailed(wv, NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet, userInfo: [NSURLErrorFailingURLStringErrorKey: t.absoluteString]))
+        } else if let demo = DemoContent.html(for: account.key) {
             wv.loadHTMLString(demo, baseURL: nil)
         } else {
             wv.load(URLRequest(url: account.lastURL.flatMap(URL.init(string:)) ?? account.startURL))
@@ -355,12 +397,18 @@ final class ServiceSession: NSObject, ObservableObject, WKNavigationDelegate, WK
         onStructure?()
     }
 
+    /// Retour du réseau : recharge l'adresse qui avait échoué.
+    private func retryAfterFailure() {
+        guard let f = failed, let wv = webView else { return }
+        wv.load(URLRequest(url: f.target))
+    }
+
     func hibernate() {
         guard let wv = webView else { return }
         if let u = wv.url, u.scheme?.hasPrefix("http") == true { account.lastURL = u.absoluteString; onAccountChange?() }
         teardown(wv)
         webView = nil
-        canGoBack = false; canGoForward = false; isLoading = false; progress = 0
+        canGoBack = false; canGoForward = false; isLoading = false; progress = 0; failed = nil; expectingErrorPage = false
         onStructure?()
     }
 
@@ -469,6 +517,11 @@ final class ServiceSession: NSObject, ObservableObject, WKNavigationDelegate, WK
     func webView(_ wv: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { download.delegate = DownloadHandler.shared }
     func webView(_ wv: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = DownloadHandler.shared }
 
+    func webView(_ wv: WKWebView, didCommit navigation: WKNavigation!) {
+        guard wv === webView else { return }
+        if expectingErrorPage { expectingErrorPage = false } else if failed != nil { failed = nil }
+    }
+
     func webView(_ wv: WKWebView, didFinish navigation: WKNavigation!) {
         guard wv === webView, !iconTried, icon == nil, account.def?.colors.isEmpty == false || account.key == "custom" else { return }
         iconTried = true
@@ -478,18 +531,50 @@ final class ServiceSession: NSObject, ObservableObject, WKNavigationDelegate, WK
     func webView(_ wv: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { loadFailed(wv, error) }
     func webView(_ wv: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { loadFailed(wv, error) }
 
+    /// Codes d'erreur qui disent « pas de réseau » (et non « ce site ne répond pas »).
+    private static let offlineCodes: Set<Int> = [NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost, NSURLErrorDataNotAllowed, NSURLErrorInternationalRoamingOff]
+
+    /// Page d'erreur (C6) : la tuile estompée avec une pastille « hors connexion », le titre, le texte, « Réessayer » et le détail.
     private func loadFailed(_ wv: WKWebView, _ error: Error) {
         let ns = error as NSError
         guard wv === webView, ns.code != NSURLErrorCancelled, ns.code != 102 else { return }
         let target = (ns.userInfo[NSURLErrorFailingURLStringErrorKey] as? String) ?? account.startURL.absoluteString
-        let esc = { (s: String) in s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: "\"", with: "&quot;") }
+        let offline = Self.offlineCodes.contains(ns.code)
+        failed = Failure(offline: offline, target: URL(string: target) ?? account.startURL)
+        expectingErrorPage = true
+        let esc = { (s: String) in s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;") }
+        let brand = { (s: String) in esc(s).replacingOccurrences(of: "SOCiALS", with: "SOC<span class=\"i\">i</span>ALS") }
+        let hex = ServiceTile.hexColors(def: account.def, name: account.displayName)
+        let bg = hex.count == 1 ? hex[0] : "linear-gradient(45deg, \(hex.joined(separator: ", ")))"
+        let glyphColor = account.def?.darkGlyph == true ? "rgba(0,0,0,.8)" : "#fff"
+        let glyph = esc(ServiceTile.glyph(def: account.def, name: account.displayName))
+        let wifi = offline ? """
+        <span class="badge"><svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="var(--orange)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6.5a9 9 0 0112 0M4.2 8.8a6 6 0 017.6 0M6.4 11a3 3 0 013.2 0"/><path d="M2.5 2.5l11 11"/></svg></span>
+        """ : ""
+        let detail = L.t("err.detail", offline ? L.t("err.offline.short") : ns.localizedDescription, ns.code)
         let html = """
         <!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light dark">
-        <style>body{font:13px -apple-system,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center}
-        h1{font-size:19px;margin:0 0 6px}p{color:gray;margin:0 0 18px;max-width:420px}
-        a{background:#0a84ff;color:#fff;text-decoration:none;padding:7px 18px;border-radius:999px;font-weight:500}</style>
-        <h1>\(esc(L.t("err.title", account.displayName)))</h1><p>\(esc(L.t("err.text")))<br>\(esc(ns.localizedDescription))</p>
-        <a href="\(esc(target))">\(esc(L.t("err.retry")))</a>
+        <style>
+        :root{--bg:#fff;--text:#1d1d1f;--text2:rgba(60,60,67,.70);--text3:rgba(60,60,67,.46);--accent:#007aff;--orange:#c46a00;--brand:#5b4be0}
+        @media (prefers-color-scheme: dark){:root{--bg:#1c1c1f;--text:#f5f5f7;--text2:rgba(235,235,245,.66);--text3:rgba(235,235,245,.40);--accent:#0a84ff;--orange:#ff9f0a;--brand:#8b7bff}}
+        html,body{height:100%;margin:0}
+        body{background:var(--bg);color:var(--text);font:13px -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;-webkit-font-smoothing:antialiased;
+          display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;box-sizing:border-box;padding:0 60px;cursor:default}
+        .t{position:relative;width:56px;height:56px}
+        .tile{width:56px;height:56px;border-radius:27%;display:flex;align-items:center;justify-content:center;color:\(glyphColor);font-size:24px;font-weight:800;opacity:.45;background:\(bg)}
+        .badge{position:absolute;right:-8px;bottom:-6px;width:26px;height:26px;border-radius:50%;background:var(--bg);display:flex;align-items:center;justify-content:center}
+        h1{font-size:18px;font-weight:700;letter-spacing:-.01em;margin:18px 0 0}
+        p{color:var(--text2);font-size:13px;line-height:1.45;margin:6px 0 0;max-width:460px}
+        .i{color:var(--brand)}
+        a.btn{margin-top:20px;display:inline-flex;align-items:center;height:32px;padding:0 18px;border-radius:999px;background:var(--accent);color:#fff;text-decoration:none;font-weight:500;font-size:12.5px}
+        a.btn:active{opacity:.85}
+        .d{color:var(--text3);font-size:11.5px;margin-top:14px}
+        </style>
+        <div class="t"><div class="tile">\(glyph)</div>\(wifi)</div>
+        <h1>\(esc(L.t("err.title", account.displayName)))</h1>
+        <p>\(brand(L.t(offline ? "err.offline.text" : "err.text")))</p>
+        <a class="btn" href="\(esc(target))">\(esc(L.t("err.retry")))</a>
+        <div class="d">\(esc(detail))</div>
         """
         wv.loadHTMLString(html, baseURL: URL(string: target))
     }

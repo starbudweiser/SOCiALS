@@ -4,6 +4,9 @@ import Foundation
 
 enum DemoMode {
     static var enabled: Bool { ProcessInfo.processInfo.environment["SOCIALS_DEMO"] == "1" }
+    /// Essais de la page d'erreur (C6) : `--offline` fait échouer le chargement comme sans réseau ; `--loading` fige un chargement à 62 %.
+    static var offline: Bool { CommandLine.arguments.contains("--offline") }
+    static var loading: Bool { CommandLine.arguments.contains("--loading") }
 
     static func file() -> StoreFile {
         func a(_ k: String, _ l: String = "") -> Account { var x = Account(key: k, label: l); x.wantsNotifications = false; return x }

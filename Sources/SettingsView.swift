@@ -11,8 +11,9 @@ private enum SettingsTab: Int, CaseIterable {
 
 // MARK: - Briques
 
-private let settingsBG = Theme.dyn(dark: NSColor(srgbRed: 0x25 / 255, green: 0x25 / 255, blue: 0x27 / 255, alpha: 1), light: NSColor(srgbRed: 0xec / 255, green: 0xec / 255, blue: 0xef / 255, alpha: 1))
-private let cardBG = Theme.dyn(dark: NSColor(srgbRed: 0x30 / 255, green: 0x30 / 255, blue: 0x33 / 255, alpha: 1), light: .white)
+// fond de la fenêtre : `--chat` des maquettes ; groupes : `--fill` posé dessus
+private let settingsBG = Theme.chat
+private let cardBG = Theme.fill
 
 private struct SGroup<Content: View>: View {
     var title: String?
@@ -39,7 +40,7 @@ private struct SRow<Content: View>: View {
     }
 }
 
-private struct SDivider: View { var body: some View { Rectangle().fill(Theme.sep).frame(height: 0.5) } }
+private struct SDivider: View { var body: some View { Rectangle().fill(Theme.sep).frame(height: 0.5).padding(.leading, 14) } }
 
 private struct LabelBlock: View {
     let title: String
@@ -65,17 +66,16 @@ struct SettingsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ZStack(alignment: .bottom) {
-                VisualEffect(material: .headerView, blending: .withinWindow)
+            ZStack(alignment: .leading) {
                 DragRegion()
-                HStack(spacing: 2) {
+                HStack(spacing: 4) {
                     ForEach(SettingsTab.allCases, id: \.rawValue) { t in
                         VStack(spacing: 4) {
                             Image(systemName: t.symbol).font(.system(size: 17)).frame(height: 20)
                             Text(L.t(t.titleKey)).font(.system(size: 11)).lineLimit(1)
                         }
                         .foregroundStyle(tab == t.rawValue ? Color.primary : Theme.text2)
-                        .frame(width: 74, height: 52)
+                        .frame(width: 80, height: 52)
                         .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(tab == t.rawValue ? Theme.fill2 : .clear))
                         .contentShape(Rectangle())
                         .onTapGesture { tab = t.rawValue }
@@ -84,7 +84,7 @@ struct SettingsView: View {
                         .accessibilityAddTraits(tab == t.rawValue ? [.isButton, .isSelected] : .isButton)
                     }
                 }
-                .padding(.leading, 40).padding(.bottom, 8)
+                .padding(.leading, 82)
             }
             .frame(height: 78)
             .overlay(alignment: .bottom) { Rectangle().fill(Theme.sep).frame(height: 0.5) }
@@ -99,7 +99,7 @@ struct SettingsView: View {
             }
             .padding(.init(top: 20, leading: 20, bottom: 22, trailing: 20))
         }
-        .frame(width: 520)
+        .frame(width: 620)
         .fixedSize(horizontal: false, vertical: true)
         .background(GeometryReader { Color.clear.preference(key: SettingsHeightKey.self, value: $0.size.height) })
         .onPreferenceChange(SettingsHeightKey.self) { h in AppDelegate.shared?.fitSettings(height: h) }
@@ -132,7 +132,7 @@ private struct GeneralTab: View {
                 SRow {
                     Text(L.t("set.show")).font(.system(size: 13))
                     Spacer(minLength: 8)
-                    CapsuleSegmented(options: [("menubar", L.t("set.pres.menubar")), ("dock", L.t("set.pres.dock")), ("both", L.t("set.pres.both"))], selection: $iconMode)
+                    CapsuleSegmented(options: [("menubar", L.t("set.pres.menubar")), ("dock", L.t("set.pres.dock")), ("both", L.t("set.pres.both"))], selection: $iconMode, width: 310)
                 }
                 SDivider()
                 SRow {
@@ -153,7 +153,7 @@ private struct GeneralTab: View {
                     LabelBlock(title: L.t("set.sidebar"), subtitle: L.t("set.sidebar.sub"))
                     Spacer(minLength: 8)
                     CapsuleSegmented(options: [(false, L.t("set.sidebar.full")), (true, L.t("set.sidebar.icons"))],
-                                     selection: Binding(get: { model.compact }, set: { v in withAnimation(.spring(response: 0.38, dampingFraction: 1)) { model.compact = v } }))
+                                     selection: Binding(get: { model.compact }, set: { v in withAnimation(M.spring) { model.compact = v } }), width: 190)
                 }
             }
             SGroup(title: L.t("set.lang.group")) {
@@ -173,7 +173,7 @@ private struct GeneralTab: View {
                     }
                     Spacer(minLength: 8)
                     Button(L.t("set.check")) { UpdateEngine.shared.checkNow() }
-                        .buttonStyle(CapsuleButtonStyle(height: 26)).font(.system(size: 12.5))
+                        .buttonStyle(CapsuleButtonStyle(height: 26, hPad: 12)).font(.system(size: 12.5))
                 }
             }
         }
@@ -238,7 +238,7 @@ private struct AlertsTab: View {
                 SRow {
                     Button(L.t("al.open")) {
                         if let u = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") { NSWorkspace.shared.open(u) }
-                    }.buttonStyle(CapsuleButtonStyle(height: 26)).font(.system(size: 12.5))
+                    }.buttonStyle(CapsuleButtonStyle(height: 26, hPad: 12)).font(.system(size: 12.5))
                     Spacer()
                 }
             }
@@ -343,7 +343,7 @@ private struct PrivacyTab: View {
                 SRow {
                     Button(L.t("pv.clearall")) {
                         if Dialogs.confirm(title: L.t("pv.clear.title"), text: L.t("pv.clear.text"), button: L.t("svc.clear.confirm")) { model.eraseAllData() }
-                    }.buttonStyle(CapsuleButtonStyle(height: 26)).font(.system(size: 12.5))
+                    }.buttonStyle(CapsuleButtonStyle(height: 26, hPad: 12)).font(.system(size: 12.5))
                     Spacer()
                 }
             }
