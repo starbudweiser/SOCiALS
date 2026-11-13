@@ -38,9 +38,20 @@ SOCIALS_DEMO=1 SOCIALS_DATA_DIR=/tmp/socials-test "SOCiALS DEV.app/Contents/MacO
   --silent --appearance dark --capture sortie.png            # fenêtre principale
   # --size 1160x720 | --collapsed | --expanded | --hidden | --shown | --add | --lang it
   # --offline (page d'erreur, C6) | --loading (chargement figé à 62 %) | SOCIALS_TIP=<clé> (infobulle du mode icônes seules)
-  # --capture-settings sortie.png --tab 0..4 | --capture-about sortie.png
+  # --capture-settings sortie.png --tab 0..5 (1 = Équilibre) | --capture-about sortie.png
+  # --feed tip|choose|minute|done|limit|off|closed|balance|run : écran du fil d'actualité (Instagram choisi ; liste des maquettes du fil)
+  #   SOCIALS_DEMO_TODAY=2026-11-12 fixe le jour (semaine de la maquette F6) ; --feed-fast : une minute passe en une seconde
+  #   --feed-act open,early,more,back,choose,fil,messages,esc,click_win_X_Y,click_bubble_X_Y[@secondes],… : rejoue des actions sans souris
   # --hittest "x,y;x,y" : quelle vue reçoit le clic à ces points (depuis le coin haut gauche de la fenêtre)
 "SOCiALS DEV.app/Contents/MacOS/SOCiALS" --icon-test icone.png  # icône de la barre de menus
+"SOCiALS DEV.app/Contents/MacOS/SOCiALS" --check-feed            # quels chemins comptent comme fil (Instagram, Facebook, X, LinkedIn)
+```
+
+Blocage du fil, essai sur un serveur local (sans compte) : `SOCIALS_FEED_TESTBASE=http://127.0.0.1:8099` remplace le domaine des réseaux
+(`/direct/inbox/` = messagerie, `/` = fil), `SOCIALS_FEED_DEBUG=1` écrit les décisions sur la sortie standard, `SOCIALS_FEED_ALWAYS=1` compte
+même si la fenêtre est cachée derrière d'autres.
+
+```bash
 ```
 
 Publication (notarisation, release GitHub) : `./release.sh`, sur demande seulement.

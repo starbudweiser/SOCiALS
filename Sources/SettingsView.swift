@@ -4,9 +4,17 @@ import ServiceManagement
 import SwiftUI
 
 private enum SettingsTab: Int, CaseIterable {
-    case general, services, alerts, perf, privacy
-    var symbol: String { ["slider.horizontal.3", "square.grid.2x2", "bell", "cpu", "lock"][rawValue] }
-    var titleKey: String { ["set.tab.general", "set.tab.services", "set.tab.alerts", "set.tab.perf", "set.tab.privacy"][rawValue] }
+    case general, balance, services, alerts, perf, privacy
+    var symbol: String { ["slider.horizontal.3", "timer", "square.grid.2x2", "bell", "cpu", "lock"][rawValue] }
+    var titleKey: String { ["set.tab.general", "set.tab.balance", "set.tab.services", "set.tab.alerts", "set.tab.perf", "set.tab.privacy"][rawValue] }
+}
+
+/// Onglet affiché par les réglages : `showSettings(tab:)` le change aussi quand la fenêtre est déjà ouverte.
+@MainActor
+final class SettingsNav: ObservableObject {
+    static let shared = SettingsNav()
+    static let balance = SettingsTab.balance.rawValue
+    @Published var tab = 0
 }
 
 // MARK: - Briques
@@ -62,7 +70,8 @@ struct SettingsHeightKey: PreferenceKey {
 
 struct SettingsView: View {
     @ObservedObject var model = AppModel.shared
-    @State var tab: Int = 0
+    @ObservedObject private var nav = SettingsNav.shared
+    private var tab: Int { nav.tab }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -78,7 +87,7 @@ struct SettingsView: View {
                         .frame(width: 80, height: 52)
                         .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(tab == t.rawValue ? Theme.fill2 : .clear))
                         .contentShape(Rectangle())
-                        .onTapGesture { tab = t.rawValue }
+                        .onTapGesture { nav.tab = t.rawValue }
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(L.t(t.titleKey))
                         .accessibilityAddTraits(tab == t.rawValue ? [.isButton, .isSelected] : .isButton)
@@ -91,6 +100,7 @@ struct SettingsView: View {
             Group {
                 switch SettingsTab(rawValue: tab) ?? .general {
                 case .general: GeneralTab()
+                case .balance: BalanceTab(model: model)
                 case .services: ServicesTab(model: model)
                 case .alerts: AlertsTab(model: model)
                 case .perf: PerfTab(model: model)
@@ -177,6 +187,135 @@ private struct GeneralTab: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - Équilibre (réseaux, fil minuté, semaine)
+
+private struct BalanceTab: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject private var feed = FeedCenter.shared
+
+    private var networks: [Account] { model.ordered.filter { $0.feed != nil } }
+    private var durationOptions: [(Int, String)] { FeedPrefs.durations.map { ($0, L.t("feed.min", $0)) } }
+    private var limitOptions: [(Int, String)] { FeedPrefs.limits.map { ($0, $0 == 0 ? L.t("set.balance.limit.none") : FeedFormat.minutes($0)) } }
+
+    /// Minutes de fil du lundi au dimanche de cette semaine, et l'écart avec les mêmes jours de la semaine précédente.
+    private var week: (days: [Int], total: Int, delta: Int?, today: Int) {
+        _ = feed.tick
+        let cal = FeedClock.calendar, now = FeedClock.now
+        let monday = FeedClock.monday(of: now), idx = FeedClock.weekdayIndex(now)
+        let days = (0..<7).map { feed.seconds(on: cal.date(byAdding: .day, value: $0, to: monday)!) }
+        let prev = cal.date(byAdding: .day, value: -7, to: monday)!
+        let before = (0...idx).reduce(0) { $0 + feed.seconds(on: cal.date(byAdding: .day, value: $1, to: prev)!) }
+        let now7 = (0...idx).reduce(0) { $0 + days[$1] }
+        let delta = before > 0 ? Int((Double(now7 - before) / Double(before) * 100).rounded()) : nil
+        return (days, days.reduce(0, +), delta, idx)
+    }
+
+    private var offDays: Set<Int> { _ = feed.tick; return FeedPrefs.offDays }
+
+    private func modeBinding(_ a: Account) -> Binding<FeedMode> {
+        Binding(get: { a.feed ?? .timed }, set: { v in model.update(a.id) { $0.feedMode = v } })
+    }
+
+    var body: some View {
+        VStack(spacing: 20) {
+            VStack(alignment: .leading, spacing: 0) {
+                SGroup(title: L.t("set.balance.networks")) {
+                    if networks.isEmpty {
+                        SRow { Text(L.t("set.balance.none")).font(.system(size: 13)).foregroundStyle(Theme.text2); Spacer() }
+                    } else {
+                        ForEach(Array(networks.enumerated()), id: \.element.id) { i, a in
+                            if i > 0 { SDivider() }
+                            SRow {
+                                ServiceTile(account: a, icon: model.sessions[a.id]?.icon, size: 22)
+                                (Text(a.displayName) + Text(a.label.isEmpty ? "" : " · \(a.label)").foregroundColor(Theme.text2)).font(.system(size: 13)).lineLimit(1)
+                                Spacer(minLength: 8)
+                                PopupPill(options: FeedMode.allCases.map { ($0, L.t($0.titleKey)) }, selection: modeBinding(a))
+                            }
+                        }
+                    }
+                }
+                Text(L.t("set.balance.note")).font(.system(size: 11.5)).foregroundStyle(Theme.text2).lineSpacing(2.4).fixedSize(horizontal: false, vertical: true)
+                    .frame(minHeight: 16.1, alignment: .topLeading)
+                    .padding(.init(top: 7, leading: 8, bottom: 0, trailing: 8))
+            }
+            SGroup(title: L.t("set.balance.timed")) {
+                SRow {
+                    Text(L.t("set.balance.duration")).font(.system(size: 13))
+                    Spacer(minLength: 8)
+                    PopupPill(options: durationOptions, selection: Binding(get: { FeedPrefs.duration }, set: { FeedPrefs.duration = $0; feed.prefsChanged() }))
+                }
+                SDivider()
+                SRow {
+                    LabelBlock(title: L.t("set.balance.limit"), subtitle: L.t("set.balance.limit.sub")).frame(minHeight: 33, alignment: .leading)
+                    Spacer(minLength: 8)
+                    PopupPill(options: limitOptions, selection: Binding(get: { FeedPrefs.dailyLimit }, set: { FeedPrefs.dailyLimit = $0; feed.prefsChanged() }))
+                }
+                SDivider()
+                SRow {
+                    Text(L.t("set.balance.days")).font(.system(size: 13))
+                    Spacer(minLength: 8)
+                    HStack(spacing: 4) {
+                        let off = offDays
+                        ForEach(0..<7, id: \.self) { i in
+                            let on = off.contains(i)
+                            Text(FeedClock.initials[i]).font(.system(size: 11, weight: .semibold)).foregroundStyle(on ? Color.white : Theme.text2)
+                                .frame(width: 24, height: 24)
+                                .background(Circle().fill(on ? Color.accentColor : Theme.fill))
+                                .contentShape(Circle())
+                                .onTapGesture { var o = off; if on { o.remove(i) } else { o.insert(i) }; FeedPrefs.offDays = o; feed.prefsChanged() }
+                                .accessibilityLabel(FeedClock.initials[i])
+                                .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                        }
+                    }
+                }
+            }
+            weekGroup
+        }
+    }
+
+    private var weekGroup: some View {
+        let w = week
+        let peak = max(1, w.days.max() ?? 1)
+        return SGroup(title: L.t("set.balance.week")) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(FeedFormat.minutes(w.total / 60)).font(.system(size: 20, weight: .bold).monospacedDigit()).tracking(-0.4)
+                    Text(weekSummary(w.delta)).font(.system(size: 12)).foregroundStyle(Theme.text2).lineLimit(1)
+                }
+                .frame(minHeight: 26)
+                HStack(spacing: 10) {
+                    ForEach(0..<7, id: \.self) { i in
+                        let v = w.days[i], isToday = i == w.today
+                        VStack(spacing: 5) {
+                            ZStack(alignment: .bottom) {
+                                Color.clear
+                                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                    .fill(v == 0 ? Theme.fill2 : Color.accentColor)
+                                    .opacity(v > 0 && !isToday ? 0.55 : 1)
+                                    .frame(height: max(0.04, Double(v) / Double(peak)) * 56)
+                            }
+                            .frame(height: 56)
+                            Text(FeedClock.initials[i]).font(.system(size: 10.5, weight: isToday ? .semibold : .regular)).foregroundStyle(isToday ? Color.primary : Theme.text3)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+                .padding(.top, 10)
+                Text(L.t("set.balance.foot")).font(.system(size: 11.5)).foregroundStyle(Theme.text3).frame(minHeight: 15).padding(.top, 10)
+            }
+            .padding(.init(top: 14, leading: 16, bottom: 12, trailing: 16))
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func weekSummary(_ delta: Int?) -> String {
+        guard let d = delta else { return L.t("set.balance.only") }
+        if d < 0 { return L.t("set.balance.less", -d) }
+        if d > 0 { return L.t("set.balance.more", d) }
+        return L.t("set.balance.same")
     }
 }
 

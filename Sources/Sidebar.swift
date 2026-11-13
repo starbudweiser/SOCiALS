@@ -110,6 +110,7 @@ struct ExpandedContent: View {
                     .padding(.horizontal, 10).padding(.top, 6)
                 }
             }
+            FeedCard(model: model)
             HStack(spacing: 8) {
                 Button { withAnimation(.spring(response: 0.35, dampingFraction: 1)) { model.showAdd = true } } label: {
                     HStack(spacing: 8) {
@@ -123,6 +124,47 @@ struct ExpandedContent: View {
                 IconButton(symbol: "slider.horizontal.3", glyph: AnyView(SlidersGlyph()), size: 30, help: L.t("side.settings")) { AppDelegate.shared?.showSettings() }
             }
             .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 10)
+        }
+    }
+}
+
+/// Carte « Fil aujourd'hui » (F1 à F5) : minutes utilisées sur la limite, barre, et ce qu'il reste. Un clic ouvre Réglages › Équilibre.
+/// Elle n'existe que s'il y a au moins un réseau minuté ou fermé.
+struct FeedCard: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject private var feed = FeedCenter.shared
+
+    var body: some View {
+        if model.accounts.contains(where: { $0.feed == .timed || $0.feed == .closed }) {
+            let used = feed.usedToday, limit = feed.limitSeconds
+            let reached = feed.limitReached
+            let bar = reached ? Theme.orange : Color.accentColor
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(L.t("feed.card.title")).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    Spacer(minLength: 0)
+                    Text(limit.map { L.t("feed.card.of", used / 60, $0 / 60) } ?? L.t("feed.card.used", used / 60))
+                        .font(.system(size: 11.5).monospacedDigit()).foregroundStyle(Theme.text2).lineLimit(1)
+                }
+                if let limit {
+                    GeometryReader { g in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Theme.fill2)
+                            Capsule().fill(bar).frame(width: g.size.width * min(1, Double(used) / Double(limit)))
+                        }
+                    }
+                    .frame(height: 4).padding(.top, 8)
+                    Text(feed.isOffDay ? L.t("feed.card.offday") : reached ? L.t("feed.card.reached") : L.t("feed.card.left", (max(0, limit - used) + 59) / 60))
+                        .font(.system(size: 11.5)).foregroundStyle(Theme.text2).lineLimit(1).padding(.top, 7)
+                }
+            }
+            .padding(.init(top: 10, leading: 12, bottom: 11, trailing: 12))
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.fill))
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .onTapGesture { AppDelegate.shared?.showSettings(tab: SettingsNav.balance) }
+            .padding(.horizontal, 10)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
         }
     }
 }
@@ -197,11 +239,30 @@ struct AccountMenu: View {
         }
     }
 
+    /// F7 : réglage du fil d'actualité du réseau, et « Ouvrir le fil… » (minuté seulement).
+    @ViewBuilder private func feedMenu(_ mode: FeedMode) -> some View {
+        Menu(L.t("feed.menu")) {
+            ForEach(FeedMode.allCases, id: \.self) { m in
+                Toggle(L.t(m.titleKey), isOn: Binding(get: { mode == m }, set: { _ in model.update(account.id) { $0.feedMode = m } }))
+            }
+            Divider()
+            Button(L.t("feed.menu.settings")) { AppDelegate.shared?.showSettings(tab: SettingsNav.balance) }
+        }
+        Button(L.t("feed.menu.open")) {
+            model.select(account.id)
+            Presence.shared.showMain()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { FeedCenter.shared.requestOpen(account.id) }
+        }
+        .disabled(mode != .timed)
+        Divider()
+    }
+
     @ViewBuilder private var webMenu: some View {
         Button(L.t("ctx.reload")) { session.reload() }
         if session.isLoaded { Button(L.t("ctx.sleep")) { session.hibernate() } } else { Button(L.t("ctx.wake")) { session.wake() } }
         Toggle(L.t("ctx.notifs"), isOn: Binding(get: { account.notifications }, set: { v in model.update(account.id) { $0.notifications = v } }))
         Divider()
+        if let mode = account.feed { feedMenu(mode) }
         Button(L.t("ctx.rename")) {
             if let name = Dialogs.rename(current: account.label, account: account) { model.update(account.id) { $0.label = name } }
         }

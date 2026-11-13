@@ -20,6 +20,7 @@ enum Prefs {
             "iconMode": "menubar", "badgeStyle": "count", "hibernate": true, "hibernateMinutes": 10, "keepAwake": true,
             "notificationsEnabled": true, "notifSound": true, "notifPreview": true, "allowMedia": true,
             "sidebarHidden": false, "dnd": false,
+            "feedDuration": 10, "feedDailyLimit": 20, "feedOffDays": "", "feedTipShown": false,
         ])
     }
 }
@@ -79,6 +80,7 @@ final class AppModel: ObservableObject {
         if L.lang != lastLang { lastLang = L.lang; langTick += 1; AppDelegate.shared?.buildMenus(); Presence.shared.refresh() }
         let mode = defaults.string(forKey: "iconMode") ?? ""
         if mode != lastMode { lastMode = mode; Presence.shared.apply() }
+        FeedCenter.shared.prefsChanged()
         Presence.shared.refresh()
     }
 
@@ -156,6 +158,7 @@ final class AppModel: ObservableObject {
         s.wake()
         if launch, s.isApp { s.launchApp() }
         scheduleSave()
+        FeedCenter.shared.selectionChanged()
     }
 
     func selectIndex(_ n: Int) { let o = ordered; if o.indices.contains(n) { select(o[n].id, launch: true) } }
@@ -207,8 +210,10 @@ final class AppModel: ObservableObject {
 
     func update(_ id: UUID, _ change: (inout Account) -> Void) {
         guard let i = accounts.firstIndex(where: { $0.id == id }) else { return }
+        let before = accounts[i].feed
         change(&accounts[i])
         sessions[id]?.update(accounts[i])
+        if before != accounts[i].feed { FeedCenter.shared.modeChanged(id) }
         scheduleSave()
     }
 
@@ -254,4 +259,365 @@ final class AppModel: ObservableObject {
     }
 
     func toggleSidebar() { withAnimation(M.spring) { sidebarHidden.toggle() } }
+}
+
+// MARK: - Fil d'actualité : réglages, journal, séance minutée (refonte, étape 2)
+
+/// Séance minutée : un seul à la fois, attachée à un compte (durée accordée et secondes écoulées).
+struct FeedSession: Equatable {
+    let accountID: UUID
+    let granted: Int
+    var elapsed = 0
+    var remaining: Int { max(0, granted - elapsed) }
+}
+
+/// Le jour et la semaine du journal (le lundi d'abord). En démonstration, `SOCIALS_DEMO_TODAY=aaaa-mm-jj` fixe le jour.
+enum FeedClock {
+    static var calendar: Calendar { var c = Calendar(identifier: .gregorian); c.firstWeekday = 2; c.minimumDaysInFirstWeek = 4; return c }
+    static var now: Date {
+        if DemoMode.enabled, let t = ProcessInfo.processInfo.environment["SOCIALS_DEMO_TODAY"] {
+            let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd HH:mm"
+            if let d = f.date(from: t + " 12:00") { return d }
+        }
+        return Date()
+    }
+    static func key(_ d: Date) -> String {
+        let c = calendar.dateComponents([.year, .month, .day], from: d)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+    /// 0 = lundi … 6 = dimanche.
+    static func weekdayIndex(_ d: Date) -> Int { (calendar.component(.weekday, from: d) + 5) % 7 }
+    static func monday(of d: Date) -> Date { calendar.startOfDay(for: calendar.date(byAdding: .day, value: -weekdayIndex(d), to: d)!) }
+    /// Initiales des jours, lundi d'abord, dans la langue de l'appli.
+    static var initials: [String] {
+        var c = calendar; c.locale = L.locale
+        let s = c.veryShortStandaloneWeekdaySymbols
+        return [1, 2, 3, 4, 5, 6, 0].map { s[$0] }
+    }
+}
+
+/// Réglages communs du fil (préférences). En démonstration, valeurs de la maquette.
+enum FeedPrefs {
+    static let durations = [5, 10, 15, 30]
+    static let limits = [10, 20, 30, 45, 60, 0]
+    static var demoOffDays: Set<Int>?
+    private static var d: UserDefaults { .standard }
+
+    static var duration: Int {
+        get { if DemoMode.enabled { return 10 }; let v = d.integer(forKey: "feedDuration"); return durations.contains(v) ? v : 10 }
+        set { d.set(newValue, forKey: "feedDuration") }
+    }
+    /// Minutes par jour, tous réseaux confondus ; 0 : aucune limite.
+    static var dailyLimit: Int {
+        get { if DemoMode.enabled { return 20 }; let v = d.integer(forKey: "feedDailyLimit"); return limits.contains(v) ? v : 20 }
+        set { d.set(newValue, forKey: "feedDailyLimit") }
+    }
+    /// Jours sans fil, 0 = lundi … 6 = dimanche.
+    static var offDays: Set<Int> {
+        get {
+            if DemoMode.enabled { return demoOffDays ?? [] }
+            return Set((d.string(forKey: "feedOffDays") ?? "").split(separator: ",").compactMap { Int($0) }.filter { (0...6).contains($0) })
+        }
+        set { d.set(newValue.sorted().map(String.init).joined(separator: ","), forKey: "feedOffDays") }
+    }
+    static var tipShown: Bool {
+        get { if DemoMode.enabled { return DemoMode.feedState != "tip" }; return d.bool(forKey: "feedTipShown") }
+        set { if !DemoMode.enabled { d.set(newValue, forKey: "feedTipShown") } }
+    }
+}
+
+@MainActor
+final class FeedCenter: ObservableObject {
+    static let shared = FeedCenter()
+
+    enum Block { case limit, offDay }
+
+    @Published private(set) var session: FeedSession?
+    /// Compte dont le fil est voilé (temps écoulé, F4) et durée de la séance finie.
+    @Published private(set) var veil: UUID?
+    @Published private(set) var veilMinutes = 10
+    /// Compteur qui rafraîchit les vues à chaque seconde, à chaque changement de journal ou de réglage.
+    @Published private(set) var tick = 0
+
+    /// `--feed-fast` : une minute passe en une seconde (vérification du décompte sans attendre).
+    let fast = CommandLine.arguments.contains("--feed-fast")
+    /// Essais : le décompte est figé (états posés par `--feed`).
+    var frozen = false
+
+    private var log: [String: Int] = [:]
+    private var timer: Timer?
+    private var lastSave = Date.distantPast
+    private var minuteShown = false
+
+    private init() {
+        if !DemoMode.enabled, let raw = UserDefaults.standard.dictionary(forKey: "feedLog") {
+            for (k, v) in raw { if let n = v as? Int { log[k] = n } else if let n = v as? Double { log[k] = Int(n) } }
+        }
+    }
+
+    // MARK: journal
+
+    var usedToday: Int { log[FeedClock.key(FeedClock.now)] ?? 0 }
+    func seconds(on date: Date) -> Int { log[FeedClock.key(date)] ?? 0 }
+    var limitSeconds: Int? { let m = FeedPrefs.dailyLimit; return m > 0 ? m * 60 : nil }
+    var remainingToday: Int? { limitSeconds.map { max(0, $0 - usedToday) } }
+    var isOffDay: Bool { FeedPrefs.offDays.contains(FeedClock.weekdayIndex(FeedClock.now)) }
+    var limitReached: Bool { (remainingToday ?? 1) <= 0 }
+    /// Pourquoi le fil ne s'ouvre pas : jour sans fil, ou moins de 5 minutes à la limite (la plus courte durée proposée).
+    var block: Block? {
+        if isOffDay { return .offDay }
+        if let r = remainingToday, r < 300 { return .limit }
+        return nil
+    }
+    /// « Encore 5 minutes » : seulement s'il reste au moins 5 minutes (ou sans limite).
+    var canExtend: Bool { (remainingToday ?? 300) >= 300 }
+
+    func setDemoLog(todaySeconds: Int) {
+        guard DemoMode.enabled else { return }
+        let now = FeedClock.now, cal = FeedClock.calendar
+        let thisWeek = [25, 20, 30, 15, 0, 0, 0].map { $0 * 60 }, lastWeek = [40, 35, 40, 30, 20, 10, 0].map { $0 * 60 }
+        log = [:]
+        let idx = FeedClock.weekdayIndex(now)
+        for back in 1...13 {
+            guard let d = cal.date(byAdding: .day, value: -back, to: now) else { continue }
+            let i = FeedClock.weekdayIndex(d)
+            log[FeedClock.key(d)] = back <= idx ? thisWeek[i] : lastWeek[i]
+        }
+        log[FeedClock.key(now)] = todaySeconds
+        tick += 1
+    }
+
+    func persist() {
+        lastSave = Date()
+        guard !DemoMode.enabled else { return }
+        let cut = FeedClock.key(Calendar.current.date(byAdding: .day, value: -15, to: Date())!)
+        log = log.filter { $0.key >= cut }
+        UserDefaults.standard.set(log, forKey: "feedLog")
+    }
+
+    func prefsChanged() { tick += 1 }
+
+    // MARK: ce qui est à l'écran
+
+    private var windowOnScreen: Bool {
+        guard let w = Presence.shared.mainWindow else { return false }
+        if DemoMode.enabled || ProcessInfo.processInfo.environment["SOCIALS_FEED_ALWAYS"] == "1" { return true }   // essais : la fenêtre est derrière les autres
+        return w.isVisible && !w.isMiniaturized && w.occlusionState.contains(.visible)
+    }
+
+    /// Le compte dont le fil est à l'écran : choisi, fenêtre visible, et séance minutée en cours ou mode libre sur un chemin du fil.
+    private var onScreenSession: ServiceSession? {
+        let m = AppModel.shared
+        guard windowOnScreen, let s = m.selected, !s.isApp else { return nil }
+        if let ses = session, ses.accountID == s.id { return s }
+        if s.account.feed == .open, s.onFeedPath { return s }
+        return nil
+    }
+
+    private var needsTimer: Bool {
+        if session != nil { return true }
+        if let s = AppModel.shared.selected, s.account.feed == .open, s.onFeedPath { return true }
+        return false
+    }
+
+    /// Démarre ou arrête la minuterie d'une seconde : elle ne tourne que s'il y a quelque chose à compter.
+    func evaluate() {
+        if needsTimer, timer == nil {
+            let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tickSecond() } }
+            RunLoop.main.add(t, forMode: .common)
+            timer = t
+        } else if !needsTimer, let t = timer {
+            t.invalidate(); timer = nil
+            persist()
+        }
+        tick += 1
+    }
+
+    private func tickSecond() {
+        guard !frozen, let s = onScreenSession else {
+            Browser.debug("décompte à l'arrêt : fenêtre à l'écran \(windowOnScreen), compte choisi \(AppModel.shared.selected?.account.displayName ?? "aucun")")
+            return
+        }
+        let step = fast ? 60 : 1
+        log[FeedClock.key(FeedClock.now), default: 0] += step
+        if var ses = session, ses.accountID == s.id {
+            ses.elapsed += step
+            session = ses
+            if ses.remaining <= 0 { expire(ses) }
+            else if ses.remaining <= 60, !minuteShown { minuteShown = true; FeedBubbles.shared.show(.minute(s.id)) }
+        }
+        tick += 1
+        if Date().timeIntervalSince(lastSave) > 10 { persist() }
+    }
+
+    // MARK: séance
+
+    /// Ouvre une séance sur le fil du compte (F2 « Ouvrir le fil », F5 « Ouvrir 5 minutes quand même », F4 « Encore 5 minutes »).
+    func start(_ id: UUID, minutes: Int) {
+        guard let s = AppModel.shared.sessions[id] else { return }
+        FeedBubbles.shared.dismiss()
+        if veil != nil { clearVeil(reload: false) }
+        session = FeedSession(accountID: id, granted: minutes * 60)
+        minuteShown = false
+        Browser.debug("séance ouverte : \(minutes) min")
+        AppModel.shared.select(id)
+        s.openFeed()
+        evaluate()
+    }
+
+    /// Fin de séance : clic sur « Messages » (fin anticipée, le temps non utilisé n'est pas compté), veille du compte, changement de mode.
+    func end(_ id: UUID, reopenMessages: Bool) {
+        if veil == id { clearVeil(reload: reopenMessages); return }
+        guard let ses = session, ses.accountID == id else { return }
+        Browser.debug("séance finie avant l'heure : \(ses.elapsed) s comptées sur \(ses.granted)")
+        session = nil
+        persist()
+        if reopenMessages { AppModel.shared.sessions[id]?.loadMessages() }
+        FeedBubbles.shared.dismiss()
+        evaluate()
+    }
+
+    /// Le temps est écoulé : voile flou, vidéos et sons en pause (F4).
+    private func expire(_ ses: FeedSession) {
+        session = nil
+        veilMinutes = ses.granted / 60
+        veil = ses.accountID
+        Browser.debug("temps écoulé : voile, \(usedToday) s comptées aujourd'hui")
+        persist()
+        AppModel.shared.sessions[ses.accountID]?.suspendMedia(true)
+        FeedBubbles.shared.dismiss()
+        evaluate()
+    }
+
+    private func clearVeil(reload: Bool) {
+        guard let id = veil else { return }
+        veil = nil
+        let s = AppModel.shared.sessions[id]
+        s?.suspendMedia(false)
+        if reload { s?.loadMessages() }
+        evaluate()
+    }
+
+    func extendFromVeil() {
+        guard let id = veil, canExtend else { return }
+        clearVeil(reload: false)
+        Browser.debug("encore 5 minutes")
+        session = FeedSession(accountID: id, granted: 300)
+        minuteShown = false
+        evaluate()
+    }
+
+    func backFromVeil() { Browser.debug("retour aux messages"); clearVeil(reload: true) }
+
+    // MARK: gestes
+
+    /// Segment « Messages » de la capsule.
+    func tapMessages(_ id: UUID) {
+        FeedBubbles.shared.dismiss()
+        if veil == id { backFromVeil(); return }
+        if session?.accountID == id { end(id, reopenMessages: true); return }
+        AppModel.shared.sessions[id]?.loadMessages()
+    }
+
+    /// Segment « Fil », « Ouvrir le fil… », ou une adresse du fil bloquée dans la page : la bulle F2, ou F5 si le fil est fermé pour aujourd'hui.
+    func requestOpen(_ id: UUID, toggle: Bool = false) {
+        guard let a = AppModel.shared.accounts.first(where: { $0.id == id }), a.feed == .timed else { return }
+        if session?.accountID == id { AppModel.shared.sessions[id]?.openFeed(); return }
+        let k: FeedBubbleKind = block.map { .limit(id, offDay: $0 == .offDay) } ?? .choose(id)
+        if toggle, FeedBubbles.shared.kind == k { FeedBubbles.shared.dismiss() } else { FeedBubbles.shared.show(k) }
+    }
+
+    // MARK: événements
+
+    func selectionChanged() {
+        evaluate()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.showTipIfNeeded() }
+    }
+
+    /// F1 : à la première sélection d'un réseau minuté, l'astuce.
+    func showTipIfNeeded() {
+        guard !FeedPrefs.tipShown, !(DemoMode.enabled && DemoMode.feedState != "tip"),
+              let s = AppModel.shared.selected, s.account.feed == .timed, AppModel.shared.mainWindowVisible,
+              session == nil, veil == nil, FeedBubbles.shared.kind == nil else { return }
+        FeedPrefs.tipShown = true
+        FeedBubbles.shared.show(.tip(s.id))
+    }
+
+    /// Le compte s'est mis en veille ou a été retiré.
+    func sessionGone(_ id: UUID) {
+        if session?.accountID == id { session = nil; persist() }
+        if veil == id { veil = nil }
+        evaluate()
+    }
+
+    func modeChanged(_ id: UUID) {
+        let mode = AppModel.shared.accounts.first { $0.id == id }?.feed
+        if mode != .timed {
+            if session?.accountID == id { session = nil; persist() }
+            if veil == id { clearVeil(reload: mode != .open) }
+            FeedBubbles.shared.dismiss()
+        }
+        AppModel.shared.sessions[id]?.feedModeChanged()
+        evaluate()
+    }
+
+    func quit() { persist() }
+
+    // MARK: états de démonstration (`--feed`)
+
+    /// Pose l'état d'un écran de la refonte sur le compte choisi, sans réseau ni écriture sur le disque.
+    func applyDemo(_ state: String) {
+        guard DemoMode.enabled, let id = AppModel.shared.selectedID else { return }
+        frozen = state != "run"
+        switch state {
+        case "tip", "choose":
+            setDemoLog(todaySeconds: 300)
+            FeedBubbles.shared.show(state == "tip" ? .tip(id) : .choose(id))
+        case "minute":
+            setDemoLog(todaySeconds: 14 * 60)
+            session = FeedSession(accountID: id, granted: 600, elapsed: 542)
+            minuteShown = true
+            evaluate()
+            FeedBubbles.shared.show(.minute(id))
+        case "run":
+            setDemoLog(todaySeconds: 300)
+            session = FeedSession(accountID: id, granted: 180)
+            evaluate()
+        case "done":
+            setDemoLog(todaySeconds: 15 * 60)
+            expire(FeedSession(accountID: id, granted: 600, elapsed: 600))
+        case "limit":
+            setDemoLog(todaySeconds: 20 * 60)
+            FeedBubbles.shared.show(.limit(id, offDay: false))
+        case "off":
+            FeedPrefs.demoOffDays = [FeedClock.weekdayIndex(FeedClock.now)]
+            setDemoLog(todaySeconds: 5 * 60)
+            FeedBubbles.shared.show(.limit(id, offDay: true))
+        case "closed":
+            setDemoLog(todaySeconds: 5 * 60)
+            FeedBubbles.shared.show(.closed(id))
+        case "balance":
+            FeedPrefs.demoOffDays = [6]
+            setDemoLog(todaySeconds: 15 * 60)
+        default:
+            setDemoLog(todaySeconds: 5 * 60)
+        }
+    }
+
+    /// Actions d'essai (`--feed-act nom@secondes,…`) : rejouent un clic sans souris (open, more, back, early, choose).
+    func demoAct(_ name: String) {
+        guard let id = AppModel.shared.selectedID else { return }
+        if name.hasPrefix("click_") || name == "esc" { FeedBubbles.shared.simulate(name); return }
+        switch name {
+        case "open": start(id, minutes: 3)
+        case "more": extendFromVeil()
+        case "back": backFromVeil()
+        case "early": end(id, reopenMessages: true)
+        case "choose": requestOpen(id)
+        case "fil": requestOpen(id, toggle: true)
+        case "messages": tapMessages(id)
+        case "dismiss": FeedBubbles.shared.dismiss()
+        default: break
+        }
+    }
 }

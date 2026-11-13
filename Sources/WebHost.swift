@@ -18,6 +18,10 @@ enum Browser {
     /// Identité de Safari, telle que l'annonce le vrai Safari du Mac.
     static let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/\(safariVersion) Safari/605.1.15"
     static var isDev: Bool { (Bundle.main.bundleIdentifier ?? "").hasSuffix(".dev") }
+    /// Essais : `SOCIALS_FEED_DEBUG=1` écrit les décisions du fil sur la sortie standard.
+    static func debug(_ s: @autoclosure () -> String) {
+        if ProcessInfo.processInfo.environment["SOCIALS_FEED_DEBUG"] == "1" { print("feed: " + s()); fflush(stdout) }
+    }
 
     /// Monde JavaScript isolé du pont : `window.webkit.messageHandlers` n'existe que là, la page ne le voit pas
     /// (c'est l'un des signes qui trahissent un navigateur intégré).
@@ -295,6 +299,9 @@ final class ServiceSession: NSObject, ObservableObject, WKNavigationDelegate, WK
     private var appObservers: [NSObjectProtocol] = []
 
     var lastActive = Date()
+    /// La page affichée est un chemin du fil d'actualité (réseaux concernés seulement).
+    private(set) var onFeedPath = false
+    private var bounces: [Date] = []
     /// Structure modifiée (vue créée ou détruite).
     var onStructure: (() -> Void)?
     var onUnread: (() -> Void)?
@@ -392,9 +399,19 @@ final class ServiceSession: NSObject, ObservableObject, WKNavigationDelegate, WK
         } else if let demo = DemoContent.html(for: account.key) {
             wv.loadHTMLString(demo, baseURL: nil)
         } else {
-            wv.load(URLRequest(url: account.lastURL.flatMap(URL.init(string:)) ?? account.startURL))
+            wv.load(URLRequest(url: initialURL()))
         }
         onStructure?()
+    }
+
+    /// Adresse de départ : en minuté et en fermé, la messagerie ; la dernière page n'est reprise que si ce n'est pas du fil.
+    private func initialURL() -> URL {
+        let last = account.lastURL.flatMap(URL.init(string:))
+        if let r = account.feedRule, account.feed != .open {
+            if let l = last, !r.isFeed(l) { return l }
+            return r.messagesURL
+        }
+        return last ?? account.startURL
     }
 
     /// Retour du réseau : recharge l'adresse qui avait échoué.
@@ -405,11 +422,17 @@ final class ServiceSession: NSObject, ObservableObject, WKNavigationDelegate, WK
 
     func hibernate() {
         guard let wv = webView else { return }
-        if let u = wv.url, u.scheme?.hasPrefix("http") == true { account.lastURL = u.absoluteString; onAccountChange?() }
+        if let u = wv.url, u.scheme?.hasPrefix("http") == true {
+            // la séance finit avec la veille : la messagerie est l'adresse gardée
+            if let r = account.feedRule, account.feed != .open, r.isFeed(u) { account.lastURL = r.messages } else { account.lastURL = u.absoluteString }
+            onAccountChange?()
+        }
         teardown(wv)
         webView = nil
+        onFeedPath = false
         canGoBack = false; canGoForward = false; isLoading = false; progress = 0; failed = nil; expectingErrorPage = false
         onStructure?()
+        FeedCenter.shared.sessionGone(id)
     }
 
     private func teardown(_ wv: WKWebView) {
@@ -466,7 +489,69 @@ final class ServiceSession: NSObject, ObservableObject, WKNavigationDelegate, WK
     private func urlChanged(_ u: URL?) {
         guard let u else { return }
         host = u.host ?? host
+        let feedPage = account.feedRule?.isFeed(u) == true
+        if feedPage != onFeedPath { onFeedPath = feedPage; FeedCenter.shared.evaluate() }
+        // changement interne de page vers le fil, hors séance : on revient en arrière (ou à la messagerie) et on le dit
+        if feedPage, feedBlocked, bounceAllowed() {
+            Browser.debug("fil bloqué (page) : \(u.absoluteString)")
+            if let wv = webView, let r = account.feedRule {
+                if wv.canGoBack, let back = wv.backForwardList.backItem?.url, !r.isFeed(back) { wv.goBack() } else { wv.load(URLRequest(url: r.messagesURL)) }
+            }
+            announceBlocked()
+            return
+        }
         if u.scheme?.hasPrefix("http") == true, account.lastURL != u.absoluteString { account.lastURL = u.absoluteString; onAccountChange?() }
+    }
+
+    // MARK: fil d'actualité (étape 2)
+
+    /// Le fil est fermé à ce compte : en fermé toujours ; en minuté hors séance (pendant la séance et sous le voile, rien n'est bloqué).
+    private var feedBlocked: Bool {
+        switch account.feed {
+        case .closed: return true
+        case .timed: return FeedCenter.shared.session?.accountID != id && FeedCenter.shared.veil != id
+        default: return false
+        }
+    }
+
+    /// Une page qui renvoie sans cesse vers le fil (connexion) n'est plus bloquée : trois retours en six secondes au plus.
+    private func bounceAllowed() -> Bool {
+        let now = Date()
+        bounces = bounces.filter { now.timeIntervalSince($0) < 6 }
+        guard bounces.count < 3 else { return false }
+        bounces.append(now)
+        return true
+    }
+
+    /// La bulle F2 (minuté) ou le bandeau (fermé), seulement si le compte est celui qu'on regarde.
+    private func announceBlocked() {
+        guard AppModel.shared.selectedID == id else { return }
+        if account.feed == .closed { FeedBubbles.shared.show(.closed(id)) } else { FeedCenter.shared.requestOpen(id) }
+    }
+
+    func loadMessages() {
+        guard !DemoMode.enabled, let wv = webView, let r = account.feedRule else { return }
+        Browser.debug("messagerie chargée")
+        wv.load(URLRequest(url: r.messagesURL))
+    }
+
+    /// Charge le fil, sauf s'il est déjà affiché.
+    func openFeed() {
+        guard !DemoMode.enabled, let wv = webView, let r = account.feedRule else { return }
+        if wv.url.map(r.isFeed) != true { Browser.debug("fil chargé"); wv.load(URLRequest(url: r.feedURL)) }
+    }
+
+    /// Voile du temps écoulé : vidéos et sons en pause, et ils le restent tant que le voile est là.
+    func suspendMedia(_ on: Bool) {
+        guard let wv = webView else { return }
+        if on { wv.pauseAllMediaPlayback {} }
+        wv.setAllMediaPlaybackSuspended(on) {}
+    }
+
+    /// Le réglage du fil a changé : hors mode libre, on quitte le fil.
+    func feedModeChanged() {
+        guard let wv = webView, let r = account.feedRule, account.feed != .open, let u = wv.url, r.isFeed(u) else { return }
+        loadMessages()
     }
 
     static func unreadCount(in title: String, key: String) -> Int {
@@ -506,6 +591,18 @@ final class ServiceSession: NSObject, ObservableObject, WKNavigationDelegate, WK
         // un lien cliqué vers un autre site s'ouvre dans le navigateur ; les redirections de connexion restent ici
         if action.navigationType == .linkActivated, action.targetFrame?.isMainFrame ?? true, scheme.hasPrefix("http"), !account.isInternal(url) {
             NSWorkspace.shared.open(url); decisionHandler(.cancel); return
+        }
+        // navigation complète vers le fil, hors séance : annulée (la page reste sur les messages) et la bulle s'ouvre
+        if action.targetFrame?.isMainFrame ?? true, scheme.hasPrefix("http"), account.feedRule?.isFeed(url) == true, feedBlocked, bounceAllowed() {
+            Browser.debug("fil bloqué (navigation) : \(url.absoluteString)")
+            decisionHandler(.cancel)
+            let userLink = action.navigationType == .linkActivated
+            DispatchQueue.main.async { [self] in
+                // rien d'affiché, ou redirection (connexion) : on charge la messagerie ; un clic sur un lien reste sur la page
+                if !userLink || wv.url?.scheme?.hasPrefix("http") != true { loadMessages() }
+                announceBlocked()
+            }
+            return
         }
         decisionHandler(.allow)
     }

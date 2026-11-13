@@ -8,8 +8,23 @@ enum DemoMode {
     static var offline: Bool { CommandLine.arguments.contains("--offline") }
     static var loading: Bool { CommandLine.arguments.contains("--loading") }
 
+    /// `--feed <état>` : écran du fil d'actualité posé sur Instagram (voir `FeedCenter.applyDemo`).
+    static var feedState: String? {
+        let a = CommandLine.arguments
+        guard let i = a.firstIndex(of: "--feed"), a.indices.contains(i + 1) else { return nil }
+        return a[i + 1]
+    }
+
     static func file() -> StoreFile {
         func a(_ k: String, _ l: String = "") -> Account { var x = Account(key: k, label: l); x.wantsNotifications = false; return x }
+        if let state = feedState {
+            // liste des maquettes du fil : Instagram choisi ; en « balance », X est fermé et LinkedIn libre (maquette F6)
+            var ig = a("ig"), x = a("x"), li = a("li")
+            if state == "closed" { ig.feedMode = .closed }
+            if state == "balance" { x.feedMode = .closed; li.feedMode = .open }
+            let list = [a("wa"), a("ms"), a("tg"), a("sg"), ig, a("fb"), x, li, a("sl"), a("gl")]
+            return StoreFile(accounts: list, selected: ig.id)
+        }
         let list = [a("wa"), a("ms"), a("tg"), a("gm"), a("ig", "Perso"), a("ig", "Pro"), a("x"), a("li"), a("th"), a("bs"), a("sl"), a("dc"), a("tm")]
         let sel = ProcessInfo.processInfo.environment["SOCIALS_DEMO_SELECT"] ?? "wa"
         let selectedAccount = list.first { $0.key == sel && ($0.label == "Pro" || sel != "ig") } ?? list[0]
@@ -23,6 +38,7 @@ enum DemoMode {
             guard let s = m.sessions[a.id] else { continue }
             if let n = unread[a.key] { s.unread = n }
             if a.key == "ig", a.label == "Pro" { s.unread = 2 }
+            if m.accounts.contains(where: { $0.key == "sg" }) { s.unread = ["wa": 2, "ms": 1, "sl": 3][a.key] ?? 0; s.demoAwake = true; continue }
             let sleeping = (a.key == "th" || a.key == "dc")
             s.demoAwake = !sleeping
         }
@@ -33,7 +49,7 @@ enum DemoContent {
     /// Contenu fictif du service sélectionné en démonstration (messagerie sombre pour WhatsApp, fil clair pour Instagram).
     static func html(for key: String) -> String? {
         guard DemoMode.enabled else { return nil }
-        if key == "ig" { return feed }
+        if key == "ig" { return ["minute", "done", "run"].contains(DemoMode.feedState ?? "") || DemoMode.feedState == nil ? feed : chat }
         return chat
     }
 
@@ -70,7 +86,8 @@ enum DemoContent {
     .st i{width:58px;height:58px;border-radius:50%;padding:3px;display:block;background:linear-gradient(45deg,#fdc468,#d62976,#4f5bd5)}.st i::after{content:"";display:block;width:100%;height:100%;border-radius:50%;border:3px solid #fafafa;background:var(--c)}
     .post{background:#fff;border:1px solid #e6e6e6;border-radius:6px}.ph{display:flex;align-items:center;gap:10px;padding:10px 12px;font-weight:600}.ph small{display:block;font-weight:400;color:#737373;font-size:11.5px}
     .av{width:34px;height:34px;border-radius:50%;background:#f59e0b;color:#fff;display:grid;place-items:center;font-size:12px}
-    .img{height:330px;background:linear-gradient(140deg,#f6d365,#fda085 55%,#f093fb)}</style>
+    .img{height:330px;background:linear-gradient(140deg,#f6d365,#fda085 55%,#f093fb)}
+    @media (prefers-color-scheme: dark){body{background:#1c1c1f;color:#f5f5f7}.post{background:#1c1c1f;border-color:rgba(255,255,255,.1)}.st div{color:#c7c7cc}.st i::after{border-color:#1c1c1f}.ph small{color:#8e8e93}}</style>
     <div class="fc"><div class="st"><div><i style="--c:#f59e0b"></i>Atelier</div><div><i style="--c:#0ea5a4"></i>Studio</div><div><i style="--c:#7a5af8"></i>Coulisses</div><div><i style="--c:#e0689a"></i>Offres</div><div><i style="--c:#3b82f6"></i>Presse</div></div>
     <div class="post"><div class="ph"><div class="av">AS</div><div>atelier.starbud<small>Paris</small></div></div><div class="img"></div></div></div>
     """

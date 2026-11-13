@@ -32,6 +32,9 @@ struct ToolbarView: View {
     @ObservedObject var model: AppModel
 
     private var leading: CGFloat { model.sidebarHidden ? M.hiddenLeading : M.contentLeft(hidden: false, compact: model.compact) }
+    /// Largeur de la carte de contenu : sous 700 px, la capsule Messages | Fil n'affiche que ses symboles et « Aller à… » devient rond.
+    @State private var contentWidth: CGFloat = 2000
+    private var narrow: Bool { contentWidth < 700 }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -44,7 +47,8 @@ struct ToolbarView: View {
                 .help(L.t(model.sidebarHidden ? "side.expand" : "side.collapse")).accessibilityLabel(L.t(model.sidebarHidden ? "side.expand" : "side.collapse"))
             }
             if let s = model.selected, let a = model.accounts.first(where: { $0.id == s.id }) {
-                SessionBar(session: s, account: a)
+                SessionBar(session: s, account: a).layoutPriority(2)         // mesurées d'abord : le vide à droite n'en rogne pas le texte
+                if a.feed == .timed { FeedCapsule(session: s, account: a, narrow: narrow).layoutPriority(2) }
             }
             Spacer(minLength: 0)
             if !model.accounts.isEmpty {
@@ -58,18 +62,21 @@ struct ToolbarView: View {
                 .help(L.t("tb.dnd")).accessibilityLabel(L.t("tb.dnd"))
                 Button { model.showQuick.toggle() } label: {
                     HStack(spacing: 7) {
-                        Image(systemName: "magnifyingglass").font(.system(size: 12))
-                        Text(L.t("tb.goto.short")).font(.system(size: 12.5))
-                        Text("⌘K").font(.system(size: 11)).foregroundStyle(Theme.text3).padding(.leading, 6)
+                        Image(systemName: "magnifyingglass").font(.system(size: narrow ? 14 : 12))
+                        if !narrow {
+                            Text(L.t("tb.goto.short")).font(.system(size: 12.5))
+                            Text("⌘K").font(.system(size: 11)).foregroundStyle(Theme.text3).padding(.leading, 6)
+                        }
                     }
                     .foregroundStyle(Theme.text2)
-                    .padding(.horizontal, 14).frame(height: M.barItem).contentShape(Capsule())
+                    .padding(.horizontal, narrow ? 0 : 14).frame(width: narrow ? M.barItem : nil).frame(height: M.barItem).contentShape(Capsule())
                 }
                 .buttonStyle(.plain).glass(radius: M.barItem / 2)
                 .help(L.t("tb.goto")).accessibilityLabel(L.t("tb.goto"))
                 .popover(isPresented: $model.showQuick, arrowEdge: .bottom) { QuickSwitcher(model: model) }
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
         .padding(.leading, leading).padding(.trailing, M.gap)
         .frame(height: M.idHeight, alignment: .center)
         .padding(.top, M.gap)
@@ -88,7 +95,7 @@ struct SessionBar: View {
             return (account.label.isEmpty ? s : "\(account.label) · \(s)", Theme.text2)
         }
         if let f = session.failed { return (L.t(f.offline ? "status.offline" : "status.failed"), Theme.orange) }
-        let h = session.isLoading ? L.t("tb.loading") : session.isLoaded ? session.host : L.t("status.sleeping")
+        let h = session.isLoading ? L.t("tb.loading") : session.isLoaded ? (session.host.hasPrefix("www.") ? String(session.host.dropFirst(4)) : session.host) : L.t("status.sleeping")
         return (account.label.isEmpty ? h : "\(account.label) · \(h)", Theme.text2)
     }
 
@@ -116,8 +123,75 @@ struct SessionBar: View {
             .padding(.leading, 8).padding(.trailing, 16).frame(height: M.idHeight)
             .overlay(alignment: .bottomLeading) { ProgressLine(session: session) }
             .clipShape(Capsule())
+            .reportFrame(.identity)
             .glass(radius: M.idHeight / 2)
         }
+    }
+}
+
+/// Capsule Messages | Fil (réseaux minutés) : verre de 36 px, deux segments de 30 px. Séance en cours : « Fil · 8:42 » et un anneau qui se vide.
+struct FeedCapsule: View {
+    @ObservedObject var session: ServiceSession
+    let account: Account
+    let narrow: Bool
+    @ObservedObject private var feed = FeedCenter.shared
+    @ObservedObject private var bubbles = FeedBubbles.shared
+
+    private var running: FeedSession? { feed.session?.accountID == account.id ? feed.session : nil }
+    private var veiled: Bool { feed.veil == account.id }
+    private var filActive: Bool { running != nil || veiled }
+    private var lastMinute: Bool { (running?.remaining ?? 99) <= 60 }
+    private var choosing: Bool {
+        switch bubbles.kind { case .choose(let i)?, .limit(let i, _)?: return i == account.id; default: return false }
+    }
+    private var filTitle: String {
+        guard let r = running else { return veiled ? "\(L.t("feed.fil")) · 0:00" : L.t("feed.fil") }
+        return "\(L.t("feed.fil")) · \(FeedFormat.clock(r.remaining))"
+    }
+
+    private func ring(_ frac: Double, _ color: Color) -> some View {
+        ZStack {
+            Circle().stroke(Theme.fill2, lineWidth: 2.2)
+            if frac > 0 { Circle().trim(from: 0, to: frac).stroke(color, style: StrokeStyle(lineWidth: 2.2, lineCap: .round)).rotationEffect(.degrees(-90)) }
+        }
+        .padding(1.1).frame(width: 12, height: 12)
+    }
+
+    private func segment<Icon: View>(_ title: String, active: Bool, pressed: Bool = false, color: Color? = nil, help: String,
+                                     action: @escaping () -> Void, @ViewBuilder icon: () -> Icon) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                icon()
+                if !narrow { Text(title).font(.system(size: 12.5, weight: .medium)).monospacedDigit().lineLimit(1) }
+            }
+            .foregroundStyle(color ?? (active ? Color.primary : Theme.text2))
+            .padding(.horizontal, narrow ? 0 : 13).frame(width: narrow ? 30 : nil).frame(height: 30)
+            .background(Capsule().fill(active ? Theme.fill2 : pressed ? Theme.fill : .clear))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(help).accessibilityLabel(help)
+        .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
+    }
+
+    var body: some View {
+        HStack(spacing: 2) {
+            segment(L.t("feed.messages"), active: !filActive, help: L.t("feed.messages"), action: { feed.tapMessages(account.id) }) {
+                Image(systemName: "bubble.left").font(.system(size: 12))
+            }
+            segment(filTitle, active: filActive, pressed: choosing, color: lastMinute && running != nil ? Theme.orange : nil, help: filTitle,
+                    action: { feed.requestOpen(account.id, toggle: true) }) {
+                if filActive {
+                    ring(running.map { Double($0.remaining) / Double(max(1, $0.granted)) } ?? 0, lastMinute ? Theme.orange : Color.accentColor)
+                } else {
+                    Image(systemName: "timer").font(.system(size: 12))
+                }
+            }
+            .reportFrame(.fil)
+        }
+        .padding(3)
+        .reportFrame(.capsule)
+        .glass(radius: 18)
     }
 }
 
@@ -258,6 +332,8 @@ struct EmptyState: View {
 
 struct WebContainer: NSViewRepresentable {
     @ObservedObject var model: AppModel
+    /// Le voile du temps écoulé apparaît et disparaît avec la séance.
+    @ObservedObject private var feed = FeedCenter.shared
 
     func makeNSView(context: Context) -> WebHostView { WebHostView() }
 
@@ -267,6 +343,8 @@ struct WebContainer: NSViewRepresentable {
         v.sync(items, selected: model.selectedID)
         v.setDim(model.showAdd) { withAnimation(.spring(response: 0.3, dampingFraction: 1)) { model.showAdd = false } }
         v.setTip(model.railTip)
+        let veilID = feed.veil == model.selectedID ? feed.veil : nil
+        v.setVeil(veilID, webView: model.selected?.webView)
     }
 }
 
@@ -285,6 +363,9 @@ final class WebHostView: NSView {
         override var wantsUpdateLayer: Bool { true }
         override func updateLayer() { layer?.backgroundColor = Theme.scrimNS.cgColor }
     }
+    /// Voile du temps écoulé (F4) : posé au-dessus des vues WebKit, sous la feuille d'ajout.
+    private let veil: FeedVeilView = { let v = FeedVeilView(); v.isHidden = true; return v }()
+    private var veilID: UUID?
     private let dim: Dim = {
         let v = Dim(); v.wantsLayer = true
         v.isHidden = true
@@ -328,7 +409,26 @@ final class WebHostView: NSView {
         raiseOverlays()
     }
 
+    func setVeil(_ id: UUID?, webView wv: WKWebView?) {
+        guard id != veilID else { return }
+        veilID = id
+        guard id != nil, let wv else {
+            veil.isHidden = true
+            if let r = window?.firstResponder, r === veil, let wv { window?.makeFirstResponder(wv) }
+            return
+        }
+        if veil.superview !== self { veil.frame = bounds; veil.autoresizingMask = [.width, .height]; addSubview(veil) }
+        veil.isHidden = true
+        raiseOverlays()
+        wv.takeSnapshot(with: nil) { [weak self] img, _ in
+            guard let self, self.veilID == id else { return }
+            self.veil.present(blurred: img.flatMap(FeedVeilView.blur))
+            self.window?.makeFirstResponder(self.veil)
+        }
+    }
+
     private func raiseOverlays() {
+        if veil.superview === self { addSubview(veil, positioned: .above, relativeTo: nil) }
         if dim.superview !== self { dim.frame = bounds; dim.autoresizingMask = [.width, .height] }
         addSubview(dim, positioned: .above, relativeTo: nil)
         if let t = tipView { addSubview(t, positioned: .above, relativeTo: nil) }
@@ -336,7 +436,7 @@ final class WebHostView: NSView {
 
     func sync(_ items: [(UUID, WKWebView)], selected: UUID?) {
         let live = Set(items.map { ObjectIdentifier($0.1) })
-        for sub in subviews where sub !== dim && sub !== tipView && !live.contains(ObjectIdentifier(sub)) { sub.removeFromSuperview() }
+        for sub in subviews where sub !== dim && sub !== tipView && sub !== veil && !live.contains(ObjectIdentifier(sub)) { sub.removeFromSuperview() }
         for (id, wv) in items {
             if wv.superview !== self { wv.frame = bounds; wv.autoresizingMask = [.width, .height]; addSubview(wv) }
             wv.isHidden = (id != selected)

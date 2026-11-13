@@ -71,6 +71,65 @@ enum Catalog {
                             "github.com", "id.atlassian.com", "www.facebook.com", "m.facebook.com", "oauth.reddit.com", "api.twitter.com", "twitter.com"]
 }
 
+// MARK: - Fil d'actualité (refonte, étape 2)
+
+/// Réglage d'un réseau : `timed` (messages d'abord, fil minuté), `closed` (jamais de fil), `open` (le site tel quel).
+enum FeedMode: String, Codable, CaseIterable {
+    case timed, closed, open
+    var titleKey: String { "feed.mode.\(rawValue)" }
+}
+
+/// Adresses d'un réseau concerné : sa messagerie (départ), son fil (adresse ouverte) et les chemins qui comptent comme fil.
+/// Les publications, profils et liens ouverts depuis une conversation restent permis : seuls ces chemins sont du fil.
+struct FeedRule {
+    let messages: String
+    let feed: String
+    /// Noms d'hôte du réseau : un chemin n'est du fil que sur ces hôtes (pas sur `l.instagram.com`, ni sur les domaines de connexion).
+    let hosts: [String]
+    /// Chemins égaux à la valeur (la racine `/`).
+    let exact: [String]
+    /// Chemins qui commencent par la valeur (`/explore`, `/explore/`, `/explore/tags/…`).
+    let prefixes: [String]
+
+    func isFeed(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased(), scheme.hasPrefix("http"), let host = url.host?.lowercased(),
+              hosts.contains(host) else { return false }
+        var p = url.path.lowercased()
+        if p.isEmpty { p = "/" }
+        if exact.contains(p) { return true }
+        return prefixes.contains { p == $0 || p.hasPrefix($0 + "/") || p.hasPrefix($0 + "?") }
+    }
+    var messagesURL: URL { URL(string: messages)! }
+    var feedURL: URL { URL(string: feed)! }
+}
+
+enum FeedRules {
+    /// Essais : `SOCIALS_FEED_TESTBASE=http://127.0.0.1:8099` remplace le domaine de chaque réseau par un serveur local.
+    static let testBase: String? = ProcessInfo.processInfo.environment["SOCIALS_FEED_TESTBASE"]
+
+    private static let real: [String: FeedRule] = [
+        "ig": FeedRule(messages: "https://www.instagram.com/direct/inbox/", feed: "https://www.instagram.com/", hosts: ["instagram.com", "www.instagram.com", "m.instagram.com"],
+                       exact: ["/"], prefixes: ["/explore", "/reels"]),
+        "fb": FeedRule(messages: "https://www.facebook.com/messages/", feed: "https://www.facebook.com/", hosts: ["facebook.com", "www.facebook.com", "m.facebook.com", "web.facebook.com"],
+                       exact: ["/", "/home.php"], prefixes: ["/watch", "/reel"]),
+        "x": FeedRule(messages: "https://x.com/messages", feed: "https://x.com/home", hosts: ["x.com", "www.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"],
+                      exact: [], prefixes: ["/home", "/explore"]),
+        "li": FeedRule(messages: "https://www.linkedin.com/messaging/", feed: "https://www.linkedin.com/feed/", hosts: ["linkedin.com", "www.linkedin.com"],
+                       exact: [], prefixes: ["/feed"]),
+    ]
+
+    static func rule(for key: String) -> FeedRule? {
+        guard let r = real[key] else { return nil }
+        guard let base = testBase, let b = URL(string: base), let host = b.host else { return r }
+        func swap(_ s: String) -> String {
+            guard var c = URLComponents(string: s) else { return s }
+            c.scheme = b.scheme; c.host = host; c.port = b.port
+            return c.string ?? s
+        }
+        return FeedRule(messages: swap(r.messages), feed: swap(r.feed), hosts: [host], exact: r.exact, prefixes: r.prefixes)
+    }
+}
+
 struct Account: Codable, Identifiable, Equatable {
     var id = UUID()
     var key: String
@@ -86,6 +145,8 @@ struct Account: Codable, Identifiable, Equatable {
     /// Application externe : emplacement choisi et identifiant (sert à la retrouver si elle a été déplacée).
     var appPath: String?
     var bundleID: String?
+    /// Réglage du fil d'actualité ; nil : minuté pour les réseaux concernés (voir `feed`).
+    var feedMode: FeedMode?
 
     init(key: String, label: String = "", url: String? = nil, name: String? = nil) {
         self.key = key; self.label = label; self.url = url; self.name = name
@@ -103,6 +164,7 @@ struct Account: Codable, Identifiable, Equatable {
         lastURL = try c.decodeIfPresent(String.self, forKey: .lastURL)
         appPath = try c.decodeIfPresent(String.self, forKey: .appPath)
         bundleID = try c.decodeIfPresent(String.self, forKey: .bundleID)
+        feedMode = try c.decodeIfPresent(FeedMode.self, forKey: .feedMode)
     }
 
     var def: ServiceDef? { Catalog.def(key) }
@@ -110,6 +172,10 @@ struct Account: Codable, Identifiable, Equatable {
     var displayName: String { name ?? def?.name ?? key }
     var category: Category { def?.cat ?? .other }
     var startURL: URL { URL(string: url ?? def?.url ?? "") ?? URL(string: "about:blank")! }
+    /// Règles du fil si le service est concerné (Instagram, Facebook, X, LinkedIn), sinon nil.
+    var feedRule: FeedRule? { isApp || url != nil && FeedRules.testBase == nil ? nil : FeedRules.rule(for: key) }
+    /// Mode du fil : nil pour les autres services ; minuté par défaut.
+    var feed: FeedMode? { feedRule == nil ? nil : (feedMode ?? .timed) }
     var hosts: [String] {
         var h = def?.hosts ?? []
         if let host = startURL.host { h.append(Account.baseDomain(host)) }
@@ -128,6 +194,7 @@ struct Account: Codable, Identifiable, Equatable {
     func isInternal(_ url: URL) -> Bool {
         guard let host = url.host?.lowercased() else { return true }
         if Catalog.authHosts.contains(host) { return true }
+        if let t = FeedRules.testBase, URL(string: t)?.host?.lowercased() == host { return true }     // essais du fil
         return hosts.contains { host == $0 || host.hasSuffix("." + $0) }
     }
 }

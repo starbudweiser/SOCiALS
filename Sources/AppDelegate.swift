@@ -3,6 +3,7 @@ import AppKit
 import Combine
 import SwiftUI
 import UserNotifications
+import WebKit
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
@@ -49,9 +50,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if !Browser.isDev { engine.start() }
         engine.installAppMenuItem()
 
+        scheduleFeedDemo()
         let wantsCapture = arg("--capture") != nil || arg("--capture-settings") != nil || arg("--capture-about") != nil || arg("--hittest") != nil
         if wantsCapture { runCaptures() }
         else if !silent && !launchedAsLoginItem { openMainWindow() }
+    }
+
+    /// Essais du fil d'actualité (avec `SOCIALS_DEMO=1`) : `--feed <état>` pose un écran, `--feed-act nom@secondes,…` rejoue des clics.
+    private func scheduleFeedDemo() {
+        guard DemoMode.enabled || FeedRules.testBase != nil else { return }
+        if DemoMode.enabled, let st = DemoMode.feedState { DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { FeedCenter.shared.applyDemo(st) } }
+        for act in (arg("--feed-act") ?? "").split(separator: ",") {
+            let p = act.split(separator: "@"), t = p.count == 2 ? Double(p[1]) ?? 1 : 1
+            DispatchQueue.main.asyncAfter(deadline: .now() + t) { FeedCenter.shared.demoAct(String(p[0])) }
+        }
     }
 
     /// Au démarrage de la session, l'appli reste dans la barre de menus sans ouvrir de fenêtre.
@@ -65,7 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         Presence.shared.showMain(); return false
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
-    func applicationWillTerminate(_ n: Notification) { AppModel.shared.save() }
+    func applicationWillTerminate(_ n: Notification) { AppModel.shared.save(); FeedCenter.shared.quit() }
 
     // MARK: fenêtres
 
@@ -76,6 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         Presence.shared.mainWindow = w
         if first { w.socleCenter() }
         if silent { w.orderBack(nil) } else { NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { FeedCenter.shared.showTipIfNeeded() }
     }
 
     private func makeMainWindow() -> NSWindow {
@@ -133,7 +146,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         m.$compact.combineLatest(m.$sidebarHidden).dropFirst()
             .sink { [weak self] _ in DispatchQueue.main.async { self?.positionLights() } }.store(in: &lightsBag)
     }
-    func windowDidBecomeKey(_ n: Notification) { DispatchQueue.main.async { [weak self] in self?.positionLights() } }
+    func windowDidBecomeKey(_ n: Notification) {
+        DispatchQueue.main.async { [weak self] in self?.positionLights() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { FeedCenter.shared.showTipIfNeeded() }      // F1 : l'astuce, une seule fois
+    }
     func windowDidEndLiveResize(_ n: Notification) { DispatchQueue.main.async { [weak self] in self?.positionLights() } }
     func windowDidExitFullScreen(_ n: Notification) { DispatchQueue.main.async { [weak self] in self?.positionLights() } }
 
@@ -145,8 +161,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     func showSettings(tab: Int = 0) {
+        SettingsNav.shared.tab = tab
         if settingsWindow == nil {
-            let host = NSHostingController(rootView: SettingsView(tab: tab))
+            let host = NSHostingController(rootView: SettingsView())
             host.sizingOptions = []
             let w = NSWindow(contentViewController: host)
             w.styleMask = [.titled, .closable, .fullSizeContentView]
@@ -200,6 +217,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     /// `--hittest "x,y;x,y"` (depuis le coin haut gauche de la fenêtre) : quelle vue recevrait le clic à ce point.
     private func printHit(_ spec: String) {
         guard let w = mainWindow, let root = w.contentView?.superview else { print("hit: pas de fenêtre"); return }
+        let fa = FeedAnchors.shared
+        print("repères : identité \(fa.identity) · capsule \(fa.capsule) · fil \(fa.fil)")
         for part in spec.split(separator: ";") {
             let xy = part.split(separator: ",").compactMap { Double($0) }
             guard xy.count == 2 else { continue }
@@ -210,6 +229,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 chain.append("\(type(of: c)) [\(Int(f.minX)),\(Int(w.frame.height - f.maxY))  \(Int(f.width))×\(Int(f.height))]"); v = c.superview
             }
             print("hit \(part) : \(chain.joined(separator: " < "))")
+            // la bulle ancrée, fenêtre fille : mêmes coordonnées (depuis le coin haut gauche de la fenêtre principale)
+            if let p = FeedBubbles.shared.childPanel, let proot = p.contentView?.superview {
+                let sp = NSPoint(x: w.frame.minX + xy[0], y: w.frame.maxY - xy[1])
+                if p.frame.contains(sp) {
+                    var pc: [String] = []
+                    var pv = proot.hitTest(p.convertPoint(fromScreen: sp))
+                    while let c = pv, pc.count < 4 { pc.append(String(describing: type(of: c))); pv = c.superview }
+                    print("hit \(part) bulle : \(pc.joined(separator: " < "))")
+                }
+            }
         }
     }
 
@@ -222,15 +251,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             if let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) { try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path)) }
             done()
         }
-        guard let wv = AppModel.shared.selected?.webView, wv.window === w, !wv.isHidden, !AppModel.shared.showAdd, AppModel.shared.railTip == nil else { write(base); return }
-        wv.takeSnapshot(with: nil) { snap, _ in
+        // les bulles ancrées sont des fenêtres filles : elles s'ajoutent par-dessus, chacune par sa propre image
+        func compose(web: NSImage?, in wv: WKWebView?) {
             let out = NSImage(size: w.frame.size, flipped: false) { rect in
                 base.draw(in: rect)
-                if let snap { snap.draw(in: wv.convert(wv.bounds, to: nil)) }
+                if let web, let wv { web.draw(in: wv.convert(wv.bounds, to: nil)) }
+                for c in w.childWindows ?? [] {
+                    guard let cc = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(c.windowNumber), [.boundsIgnoreFraming, .bestResolution]) else { continue }
+                    NSImage(cgImage: cc, size: c.frame.size).draw(in: NSRect(x: c.frame.minX - w.frame.minX, y: c.frame.minY - w.frame.minY, width: c.frame.width, height: c.frame.height))
+                }
                 return true
             }
             write(out)
         }
+        guard let wv = AppModel.shared.selected?.webView, wv.window === w, !wv.isHidden, !AppModel.shared.showAdd, AppModel.shared.railTip == nil,
+              FeedCenter.shared.veil == nil else { compose(web: nil, in: nil); return }
+        wv.takeSnapshot(with: nil) { snap, _ in compose(web: snap, in: wv) }
     }
 
     // MARK: menus
