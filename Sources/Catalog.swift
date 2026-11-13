@@ -130,6 +130,14 @@ enum FeedRules {
     }
 }
 
+// MARK: - Le calme (refonte, étape 4)
+
+/// Réglage « Prévenir » d'un compte ; nil : comme le reste (mode général). Voir `Calm.decide`.
+enum CalmRule: String, Codable, CaseIterable {
+    case now, workHours, moments, silent
+    var titleKey: String { "calm.rule.\(rawValue)" }
+}
+
 struct Account: Codable, Identifiable, Equatable {
     var id = UUID()
     var key: String
@@ -149,6 +157,10 @@ struct Account: Codable, Identifiable, Equatable {
     var feedMode: FeedMode?
     /// Le compte alimente la liste des personnes (étape 3) ; nil : valeur par défaut (voir `followsPeople`).
     var inPeople: Bool?
+    /// Exception du calme pour ce compte (Tout de suite, Heures de travail, Par moments, Silencieux) ; nil : comme le reste.
+    var calm: CalmRule?
+    /// Quand l'exception a été posée : l'ordre des exceptions dans Réglages › Le calme.
+    var calmSince: Date?
 
     init(key: String, label: String = "", url: String? = nil, name: String? = nil) {
         self.key = key; self.label = label; self.url = url; self.name = name
@@ -168,6 +180,8 @@ struct Account: Codable, Identifiable, Equatable {
         bundleID = try c.decodeIfPresent(String.self, forKey: .bundleID)
         feedMode = try c.decodeIfPresent(FeedMode.self, forKey: .feedMode)
         inPeople = try c.decodeIfPresent(Bool.self, forKey: .inPeople)
+        calm = try c.decodeIfPresent(CalmRule.self, forKey: .calm)
+        calmSince = try c.decodeIfPresent(Date.self, forKey: .calmSince)
     }
 
     var def: ServiceDef? { Catalog.def(key) }

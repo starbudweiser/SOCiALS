@@ -19,6 +19,7 @@
 	<dict><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict>
 	<key>NSCameraUsageDescription</key><string>SOCiALS uses the camera for your services' video calls.</string>
 	<key>NSMicrophoneUsageDescription</key><string>SOCiALS uses the microphone for your services' calls and voice messages.</string>
+	<key>NSFocusStatusUsageDescription</key><string>SOCiALS checks whether a Focus is active, to keep messages until the summary. It does not know which one.</string>
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSHumanReadableCopyright</key><string>© 2026 Starbudweiser</string>
 	<key>NSPrincipalClass</key><string>NSApplication</string>

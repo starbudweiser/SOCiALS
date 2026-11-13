@@ -57,6 +57,8 @@ final class AppModel: ObservableObject {
     }
     /// La personne dont la conversation est ouverte (capsule de la personne) ; effacée quand on choisit un service directement.
     @Published var currentPersonID: UUID?
+    /// Le résumé affiché dans la zone de contenu (L3) : aucun compte n'est alors choisi.
+    @Published var selectedDigestID: UUID?
     @Published var langTick = 0
     /// Infobulle du panneau en icônes seules (survol d'une tuile).
     @Published var railTip: RailTip?
@@ -74,6 +76,19 @@ final class AppModel: ObservableObject {
 
     var mainWindowVisible: Bool { Presence.shared.mainWindow?.isVisible ?? false }
     var selected: ServiceSession? { selectedID.flatMap { sessions[$0] } }
+    /// Pastille du Dock et de la barre de menus : en mode Par moments, les personnes de « Vous attendent » ; sinon la somme des non-lus des pages.
+    var badgeCount: Int { CalmPrefs.mode == .moments ? PeopleStore.shared.waiting.count : totalUnread }
+
+    /// Ouvre le résumé livré (L3) dans la zone de contenu : plus aucun compte n'est choisi.
+    func openDigest(_ id: UUID) {
+        guard PeopleStore.shared.liveDigest?.id == id else { return }
+        sidebarView = .people
+        selectedID = nil
+        currentPersonID = nil
+        selectedDigestID = id
+        FeedCenter.shared.selectionChanged()
+    }
+
     /// Vue Personnes sans compte choisi : la zone de contenu montre « Premiers pas » ou « Personne n'attend » (G6, G7).
     var showsHome: Bool { sidebarView == .people && selectedID == nil && !accounts.isEmpty }
     /// La personne ouverte, si le compte choisi est l'un des siens (sinon la capsule d'identité du service reste).
@@ -85,7 +100,7 @@ final class AppModel: ObservableObject {
     private init() {
         dnd = defaults.bool(forKey: "dnd")
         // essais : sans `--people`, la démonstration garde la vue Services de l'étape 2
-        sidebarView = DemoMode.enabled ? (DemoMode.peopleState != nil || DemoMode.bridge ? .people : .services) : PeoplePrefs.startView
+        sidebarView = DemoMode.enabled ? (DemoMode.peopleState != nil || DemoMode.bridge || DemoMode.calmState != nil ? .people : .services) : PeoplePrefs.startView
         // l'ancien réglage « sidebarCollapsed » (barre réduite) devient « sidebarCompact »
         compact = defaults.object(forKey: "sidebarCompact") as? Bool ?? defaults.bool(forKey: "sidebarCollapsed")
         sidebarHidden = defaults.bool(forKey: "sidebarHidden")
@@ -126,7 +141,7 @@ final class AppModel: ObservableObject {
         // vue Personnes au lancement : aucun compte choisi (la zone de contenu montre G6 ou G7) ; en démonstration, celui de la maquette
         selectedID = sidebarView == .people && !(DemoMode.enabled && saved != nil) ? nil : (saved ?? ordered.first?.id)
         PeopleStore.shared.load()
-        if DemoMode.enabled { DemoMode.decorate(self); if let st = DemoMode.peopleState { PeopleStore.shared.loadDemo(st); DemoMode.pickPerson(self, st) } }
+        if DemoMode.enabled { DemoMode.decorate(self); if let st = DemoMode.peopleState { PeopleStore.shared.loadDemo(st); DemoMode.pickPerson(self, st) } else if let st = DemoMode.calmState { PeopleStore.shared.loadDemoCalm(st) } }
         selected?.wake()
         if !DemoMode.enabled {
             // les services qui notifient se lancent un par un, sans écraser le démarrage
@@ -178,6 +193,7 @@ final class AppModel: ObservableObject {
         guard let s = sessions[id] else { return }
         selectedID = id
         lastServiceID = id
+        selectedDigestID = nil
         if launch { currentPersonID = nil }          // un service choisi directement : la capsule de la personne s'efface
         s.lastActive = Date()
         s.wake()
@@ -249,6 +265,16 @@ final class AppModel: ObservableObject {
         sessions[id]?.update(accounts[i])
         if before != accounts[i].feed { FeedCenter.shared.modeChanged(id) }
         scheduleSave()
+    }
+
+    /// Pose (ou retire) l'exception du calme d'un compte ; les exceptions se rangent dans l'ordre où elles ont été posées.
+    func setCalm(_ id: UUID, _ rule: CalmRule?, since: Date = Date()) {
+        update(id) { a in
+            if rule == nil { a.calmSince = nil } else if a.calm == nil || a.calmSince == nil { a.calmSince = since }
+            a.calm = rule
+        }
+        PeopleStore.shared.changed()
+        CalmCenter.shared.refresh()
     }
 
     func move(_ id: UUID, before target: UUID) {

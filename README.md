@@ -14,6 +14,7 @@
 - **Une session isolée par compte** (cookies et données séparés, `WKWebsiteDataStore(forIdentifier:)`) : plusieurs comptes d'un même service.
 - **Mise en veille** des services inactifs (mémoire libérée, session conservée) et mesure réelle de la mémoire de chaque service.
 - **Les gens d'abord** : la barre latérale montre des personnes plutôt que des services (qui vous attend, où, depuis quand), construites sur ce Mac à partir des notifications des pages ; un clic ouvre la conversation, « Plus tard » la fait revenir à l'heure dite, « Fait » la range. Rien ne quitte le Mac.
+- **Le calme** : deux façons de prévenir, « Tout de suite » ou « Par moments » (9 h, 13 h et 18 h par défaut, 6 moments au plus). Par moments, ce qui peut attendre attend : ni bannière, ni son, ni pastille ; à l'heure dite arrive un résumé (notification et ligne « Résumé de 13 h » de la barre latérale). Les proches (« Toujours me prévenir ») passent toujours, la sourdine ne sonne jamais, chaque service peut avoir sa règle (Tout de suite, Heures de travail, Par moments, Silencieux), et la concentration du Mac peut être suivie. Les résumés sont rédigés sur le Mac par Apple Intelligence (macOS 26 et plus, sans connexion), avec repli sans elle ; rien ne quitte le Mac.
 - Pastilles de non lus (lues dans le titre des pages), total dans la barre de menus et le Dock, notifications du système, « Ne pas déranger ».
 - Icône dans la barre de menus (silhouette en couleur + total des non lus) : fermer la fenêtre garde l'appli active.
 - Téléchargements, caméra et micro pour les appels, fenêtres de connexion (Google, Microsoft, Facebook…), zoom, ⌘K, ⌘1…⌘9.
@@ -39,7 +40,7 @@ SOCIALS_DEMO=1 SOCIALS_DATA_DIR=/tmp/socials-test "SOCiALS DEV.app/Contents/MacO
   --silent --appearance dark --capture sortie.png            # fenêtre principale
   # --size 1160x720 | --collapsed | --expanded | --hidden | --shown | --add | --lang it
   # --offline (page d'erreur, C6) | --loading (chargement figé à 62 %) | SOCIALS_TIP=<clé> (infobulle du mode icônes seules)
-  # --capture-settings sortie.png --tab 0..6 (1 = Personnes, 2 = Équilibre) | --capture-about sortie.png
+  # --capture-settings sortie.png --tab 0..7 (1 = Personnes, 2 = Le calme, 3 = Équilibre) | --capture-about sortie.png
   # --feed tip|choose|minute|done|limit|off|closed|balance|run : écran du fil d'actualité (Instagram choisi ; liste des maquettes du fil)
   #   SOCIALS_DEMO_TODAY=2026-11-12 fixe le jour (semaine de la maquette F6) ; --feed-fast : une minute passe en une seconde
   #   --feed-act open,early,more,back,choose,fil,messages,esc,click_win_X_Y,click_bubble_X_Y[@secondes],… : rejoue des actions sans souris
@@ -47,6 +48,12 @@ SOCIALS_DEMO=1 SOCIALS_DATA_DIR=/tmp/socials-test "SOCiALS DEV.app/Contents/MacO
   #   --people-ingest "Nom|clé|texte" : simule une notification reçue par le compte de cette clé (wa, ms, ig…), autant de fois que voulu
   #   --people-act done,undo,later1h,open_<nom>,read_<clé>,dump[@secondes],… : rejoue des gestes sans souris ; --fast-later : une heure passe en une seconde
   #   --people-bridge : essai de bout en bout du pont de notifications (page de démonstration : icônes data: et blob:, rejeu du clic)
+  # --calm before|digest|settings : le calme sur la liste fictive des maquettes L1 (avant le résumé), L3 (le résumé de 13 h) et L5 (avec --capture-settings --tab 2) ; vendredi 13 nov. 16:52
+  #   --calm-mode now|moments : change le mode (essais)      --calm-deliver : livre tout de suite ce qui est gardé (« Voir maintenant »)
+  #   --calm-notify : envoie les notifications d'un proche et d'un résumé puis écrit leur contenu relu (ou, si l'édition n'a pas l'autorisation de notifier, le contenu construit)
+  #   --calm-ai : disponibilité d'Apple Intelligence et phrases rédigées à partir de messages de la maquette
+  #   --fast-moments : une heure passe en une seconde (un moment livre son résumé) ; --focus-on : une concentration active, suivie
+  #   --people-act …,deliver,tidy,missed,focus_off,mode_now,mode_moments,open_digest,close_<nom>,mute_<nom>,normal_<nom>,rule_<clé>_<règle>,ingest:Nom|clé|texte,roundtrip,focus,dump
   # --hittest "x,y;x,y" : quelle vue reçoit le clic à ces points (depuis le coin haut gauche de la fenêtre)
 "SOCiALS DEV.app/Contents/MacOS/SOCiALS" --icon-test icone.png  # icône de la barre de menus
 "SOCiALS DEV.app/Contents/MacOS/SOCiALS" --check-feed            # quels chemins comptent comme fil (Instagram, Facebook, X, LinkedIn)

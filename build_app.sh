@@ -19,7 +19,9 @@ rm -rf "$APP" build
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build
 ARCHS=(arm64); [ -n "${UNIVERSAL:-}" ] && ARCHS=(arm64 x86_64)
 for arch in $ARCHS; do
-  swiftc $OPT -swift-version 5 -target $arch-apple-macos14.0 -o build/SOCiALS-$arch Sources/*.swift
+  # FoundationModels (résumés rédigés par Apple Intelligence, macOS 26+) est lié en faible : l'appli démarre encore sur macOS 14 et 15
+  LINK=(); [ "$arch" = arm64 ] && LINK=(-Xlinker -weak_framework -Xlinker FoundationModels)
+  swiftc $OPT -swift-version 5 -target $arch-apple-macos14.0 $LINK -o build/SOCiALS-$arch Sources/*.swift
 done
 if [ ${#ARCHS[@]} -gt 1 ]; then lipo -create build/SOCiALS-arm64 build/SOCiALS-x86_64 -output "$APP/Contents/MacOS/SOCiALS"; else cp build/SOCiALS-arm64 "$APP/Contents/MacOS/SOCiALS"; fi
 

@@ -49,7 +49,7 @@ final class Presence: NSObject {
         let model = AppModel.shared
         let d = UserDefaults.standard
         let style = d.string(forKey: "badgeStyle") ?? "count"
-        let n = model.totalUnread
+        let n = model.badgeCount
         if let b = item?.button {
             b.image = Self.silhouette(22, alpha: model.dnd ? 0.45 : 1)
             let tint = NSColor.labelColor.withAlphaComponent(model.dnd ? 0.45 : 1)
@@ -121,6 +121,7 @@ final class Presence: NSObject {
                 let service = p.lastAccount.flatMap { a in model.accounts.first { $0.id == a }?.displayName } ?? ""
                 let row = PersonMenuRowView(person: p, service: service) { [weak self] in self?.showMain(); PeopleStore.shared.open(id) }
                 let it = NSMenuItem(); it.view = row
+                it.submenu = personSubmenu(p)          // « Toujours me prévenir » et « Mettre en sourdine », comme dans la barre latérale
                 menu.addItem(it)
             }
             menu.addItem(.separator())
@@ -157,6 +158,24 @@ final class Presence: NSObject {
         menu.addItem(entry(L.t("mb.about"), #selector(openAbout)))
         menu.addItem(entry(L.t("mb.quit"), #selector(quit), key: "q"))
         return menu
+    }
+
+    /// Les entrées du calme pour une personne (L4), avec coche ; choisir l'une retire l'autre.
+    private func personSubmenu(_ p: Person) -> NSMenu {
+        let m = NSMenu()
+        m.autoenablesItems = false
+        for (title, sel, on) in [(L.t("calm.menu.close"), #selector(toggleClose(_:)), p.close), (L.t("calm.menu.mute"), #selector(toggleMuted(_:)), p.muted)] {
+            let it = NSMenuItem(title: title, action: sel, keyEquivalent: "")
+            it.target = self; it.representedObject = p.id.uuidString; it.state = on ? .on : .off
+            m.addItem(it)
+        }
+        return m
+    }
+    @objc private func toggleClose(_ s: NSMenuItem) {
+        if let str = s.representedObject as? String, let id = UUID(uuidString: str), let p = PeopleStore.shared.person(id) { PeopleStore.shared.setClose(id, !p.close) }
+    }
+    @objc private func toggleMuted(_ s: NSMenuItem) {
+        if let str = s.representedObject as? String, let id = UUID(uuidString: str), let p = PeopleStore.shared.person(id) { PeopleStore.shared.setMuted(id, !p.muted) }
     }
 
     @objc private func openMainItem() { showMain() }

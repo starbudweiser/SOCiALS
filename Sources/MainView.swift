@@ -545,11 +545,16 @@ struct PeopleHome: View {
 
     var body: some View {
         let waiting = store.waiting
-        VStack(spacing: 0) {
-            if waiting.isEmpty && !introDone { intro } else if waiting.isEmpty { calm } else { someone(waiting.count) }
+        if let id = model.selectedDigestID, let d = store.liveDigest, d.id == id {
+            DigestView(model: model, digest: d)               // L3 : le résumé, sur le fond de la fenêtre
+        } else {
+            VStack(spacing: 0) {
+                if waiting.isEmpty && !introDone { intro } else if waiting.isEmpty { calm } else { someone(waiting.count) }
+            }
+            .frame(width: 470)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onAppear { if model.selectedDigestID != nil, store.liveDigest?.id != model.selectedDigestID { model.selectedDigestID = nil } }
         }
-        .frame(width: 470)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // G6 · première ouverture de la vue Personnes, liste encore vide
@@ -580,9 +585,11 @@ struct PeopleHome: View {
         }
     }
 
-    private var openRow: some View {
+    private var openRow: some View { openRow(top: 30) }
+
+    private func openRow(top: CGFloat) -> some View {
         VStack(spacing: 0) {
-            Text(L.t("people.openservice")).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.text2).padding(.top, 30)
+            Text(L.t("people.openservice")).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.text2).padding(.top, top)
             HStack(spacing: 10) {
                 ForEach(model.ordered.prefix(5)) { a in
                     ServiceTile(account: a, icon: model.sessions[a.id]?.icon, size: 40).glyph(0.425)
@@ -595,23 +602,35 @@ struct PeopleHome: View {
         }
     }
 
-    // G7 · personne n'attend : la phrase cite le prochain retour d'un « plus tard » s'il existe
+    // G7 · personne n'attend, avec le calme (L1) : la coche de 84, le prochain résumé, « Voir maintenant », la carte « Aujourd'hui » (Par moments)
     private var calm: some View {
-        VStack(spacing: 0) {
+        let next = store.nextSummary
+        let moments = CalmPrefs.mode == .moments
+        return VStack(spacing: 0) {
             ZStack {
-                Circle().fill(Theme.green.opacity(0.06)).frame(width: 116, height: 116)
-                Circle().fill(RadialGradient(colors: [Theme.green.opacity(0.32), Theme.green.opacity(0.12)], center: UnitPoint(x: 0.5, y: 0.4), startRadius: 0, endRadius: 56))
-                    .frame(width: 96, height: 96)
-                Image(systemName: "checkmark").font(.system(size: 34, weight: .bold)).foregroundStyle(Theme.green)
+                Circle().fill(Theme.green.opacity(0.06)).frame(width: 102, height: 102)
+                Circle().fill(RadialGradient(colors: [Theme.green.opacity(0.32), Theme.green.opacity(0.12)], center: UnitPoint(x: 0.5, y: 0.4), startRadius: 0, endRadius: 49))
+                    .frame(width: 84, height: 84)
+                Image(systemName: "checkmark").font(.system(size: 30, weight: .bold)).foregroundStyle(Theme.green)
             }
-            .frame(width: 96, height: 96)
-            Text(L.t("people.calm.title")).font(.system(size: 24, weight: .bold)).tracking(-0.48).padding(.top, 32)
-            VStack(spacing: 0) {
+            .frame(width: 84, height: 84)
+            Text(L.t("people.calm.title")).font(.system(size: 24, weight: .bold)).tracking(-0.48).padding(.top, 21)
+            VStack(spacing: 3) {
                 Text(L.t("people.calm.text"))
-                if let p = store.nextReturn, let d = p.date { Text(L.t("people.returns", p.displayName, PeopleFormat.spoken(d))) }
+                if moments, next.people > 0, let at = Calm.nextMoment(after: PeopleClock.now) {
+                    Text(L.t("calm.next.text", PeopleFormat.hourLabel(at), Calm.ppl(next.people)))
+                } else if next.people == 0, let p = store.nextReturn, let d = p.date {
+                    Text(L.t("people.returns", p.displayName, PeopleFormat.spoken(d)))
+                }
             }
-            .font(.system(size: 13.5)).foregroundStyle(Theme.text2).lineSpacing(3.5).multilineTextAlignment(.center).padding(.top, 8)
-            openRow
+            .font(.system(size: 13.5)).foregroundStyle(Theme.text2).lineSpacing(3.5).multilineTextAlignment(.center).padding(.top, 10)
+            if next.people > 0 {
+                Text(L.t("calm.seenow")).font(.system(size: 13)).foregroundStyle(Color.accentColor).padding(.top, 11.5)
+                    .contentShape(Rectangle()).onTapGesture { store.deliverNow() }
+                    .accessibilityAddTraits(.isButton)
+            }
+            if moments { CalmTodayCard().padding(.top, 26) }
+            openRow(top: moments ? 26 : 30)
         }
     }
 
@@ -827,5 +846,199 @@ struct RailTipView: View {
         .padding(.horizontal, 11).padding(.vertical, 7)
         .glass(radius: 10, strong: true)
         .fixedSize()
+    }
+}
+
+// MARK: - L1 · la carte « Aujourd'hui » (Par moments) : ce que le calme a épargné aujourd'hui, sur une frise de 7 h à 21 h
+
+struct CalmTodayCard: View {
+    @ObservedObject private var store = PeopleStore.shared
+
+    var body: some View {
+        let log = store.todayLog
+        let held = log.filter { $0.kind == .held }.count
+        let close = log.filter { $0.kind == .close }.count
+        let digests = log.filter { $0.kind == .digest }.count
+        let next = Calm.nextMoment(after: PeopleClock.now).flatMap { PeopleClock.calendar.isDate($0, inSameDayAs: PeopleClock.now) ? $0 : nil }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(L.t("calm.today")).font(.system(size: 13, weight: .semibold))
+                Spacer(minLength: 0)
+                Text(held == 1 ? L.t("calm.today.instead.1") : L.t("calm.today.instead.n", held)).font(.system(size: 11.5)).foregroundStyle(Theme.text2)
+            }
+            .frame(minHeight: 18)
+            Text(L.t("calm.today.sub", digests == 1 ? L.t("calm.today.digests.1") : L.t("calm.today.digests.n", digests),
+                     close == 1 ? L.t("calm.today.close.1") : L.t("calm.today.close.n", close)))
+                .font(.system(size: 12)).foregroundStyle(Theme.text2).frame(minHeight: 17, alignment: .leading).padding(.top, 2).padding(.bottom, 10)
+            CalmTimeline(log: log, next: next)
+            HStack(spacing: 16) {
+                legend(AnyView(Circle().fill(Theme.text3).frame(width: 6, height: 6)), L.t("calm.legend.held"))
+                legend(AnyView(Circle().fill(Theme.orange).frame(width: 9, height: 9)), L.t("calm.legend.close"))
+                legend(AnyView(Capsule().fill(Color.accentColor).frame(width: 16, height: 9)), L.t("calm.legend.digest"))
+            }
+            .frame(minHeight: 16).padding(.top, 10)
+        }
+        .padding(.init(top: 14, leading: 16, bottom: 13, trailing: 16))
+        .frame(width: 440, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.fill))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func legend(_ mark: AnyView, _ text: String) -> some View {
+        HStack(spacing: 6) { mark; Text(text).font(.system(size: 11.5)).foregroundStyle(Theme.text2).lineLimit(1) }
+    }
+}
+
+/// La frise : un trait, les messages mis de côté (points de 6), les proches (points orange de 12), les résumés livrés (pastilles « 9 h »),
+/// et le prochain (pastille cerclée).
+struct CalmTimeline: View {
+    let log: [CalmLogEntry]
+    let next: Date?
+    private let width: CGFloat = 408
+
+    private func x(_ d: Date) -> CGFloat {
+        let c = PeopleClock.calendar.dateComponents([.hour, .minute], from: d)
+        let m = CGFloat((c.hour ?? 0) * 60 + (c.minute ?? 0))
+        return min(max((m - 420) / 840 * width, 0), width)       // de 7 h à 21 h
+    }
+
+    private func pill(_ d: Date, next: Bool) -> some View {
+        let label = PeopleFormat.hourLabel(d)
+        let w = CGFloat(label.count) * 6.4 + 18
+        return Text(label).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(next ? Color.accentColor : .white)
+            .padding(.horizontal, 9).frame(height: 22)
+            .background(Capsule().fill(next ? Theme.fillSolid : Color.accentColor))
+            .overlay { if next { Capsule().strokeBorder(Color.accentColor, lineWidth: 1.5) } }
+            .background(Capsule().fill(Theme.fillSolid).padding(-3))
+            .position(x: min(max(x(d), w / 2 + 3), width - w / 2 - 3), y: 15)
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Rectangle().fill(Theme.sep).frame(width: width, height: 1.5).position(x: width / 2, y: 15)
+            ForEach(Array(log.filter { $0.kind == .held }.enumerated()), id: \.offset) { _, e in
+                Circle().fill(Theme.text3).frame(width: 6, height: 6).position(x: x(e.date), y: 15)
+            }
+            ForEach(Array(log.filter { $0.kind == .close }.enumerated()), id: \.offset) { _, e in
+                Circle().fill(Theme.orange).frame(width: 12, height: 12).background(Circle().fill(Theme.chat).padding(-3)).position(x: x(e.date), y: 15)
+            }
+            ForEach(Array(log.filter { $0.kind == .digest }.enumerated()), id: \.offset) { _, e in pill(e.date, next: false) }
+            if let next { pill(next, next: true) }
+        }
+        .frame(width: width, height: 30)
+    }
+}
+
+// MARK: - L3 · le résumé
+
+struct DigestView: View {
+    @ObservedObject var model: AppModel
+    let digest: Digest
+    @ObservedObject private var store = PeopleStore.shared
+    @ObservedObject private var bubbles = FeedBubbles.shared
+    @State private var hover: UUID? = DemoMode.calmState == "digest" ? PeopleStore.shared.liveEntries.first?.id : nil
+
+    var body: some View {
+        let entries = store.liveEntries
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(digest.title).font(.system(size: 24, weight: .bold)).tracking(-0.48)
+                Text(L.t("calm.head", Calm.msgs(entries.reduce(0) { $0 + $1.count }), Calm.ppl(entries.count), PeopleFormat.clock(digest.deliveredAt)))
+                    .font(.system(size: 13.5)).foregroundStyle(Theme.text2).padding(.top, 6)
+                VStack(spacing: 0) {
+                    ForEach(Array(entries.enumerated()), id: \.element.id) { i, e in
+                        if i > 0 { Rectangle().fill(Theme.sep).frame(height: 0.5).padding(.leading, 62) }
+                        DigestEntryRow(entry: e, hover: hover == e.id || isLaterOpen(e), onHover: { inside in
+                            if inside { hover = e.id } else if hover == e.id { hover = nil }
+                        })
+                    }
+                }
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.fill))
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .padding(.top, 19.5)
+                HStack(spacing: 7) {
+                    Image(systemName: "lock").font(.system(size: 13)).foregroundStyle(Theme.text3)
+                    Text(L.t(entries.contains { $0.ai } ? "calm.footer.ai" : "calm.footer.plain")).font(.system(size: 12)).foregroundStyle(Theme.text3).lineLimit(2)
+                    Spacer(minLength: 12)
+                    Button(L.t("calm.tidy")) { store.tidyAll() }.buttonStyle(CapsuleButtonStyle(height: 30, hPad: 18))
+                }
+                .padding(.top, 12)
+            }
+            .frame(width: 600).padding(.top, 34).padding(.bottom, 24)
+            .frame(maxWidth: .infinity)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func isLaterOpen(_ e: DigestEntry) -> Bool {
+        if let pid = e.personID, case .later(let i)? = bubbles.kind { return i == pid }
+        return false
+    }
+}
+
+struct DigestEntryRow: View {
+    let entry: DigestEntry
+    let hover: Bool
+    let onHover: (Bool) -> Void
+    @ObservedObject private var store = PeopleStore.shared
+
+    private var person: Person? { entry.personID.flatMap { store.person($0) } }
+    private var account: Account? { entry.accountID.flatMap { id in AppModel.shared.accounts.first { $0.id == id } } }
+
+    private func capsule(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol).font(.system(size: 12, weight: .medium))
+            Text(title).font(.system(size: 12.5, weight: .medium)).lineLimit(1).fixedSize()
+        }
+        .padding(.horizontal, 12).frame(height: 26).fixedSize()
+        .background(Capsule().fill(Theme.fill))
+        .contentShape(Capsule())
+        .onTapGesture(perform: action)
+        .accessibilityAddTraits(.isButton)
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            if let person { PersonAvatar(person: person, size: 36, badge: 15) }
+            else if let account { ServiceTile(account: account, icon: AppModel.shared.sessions[account.id]?.icon, size: 36).glyph(0.46) }
+            // la ligne du nom porte l'heure (ou « Plus tard » et « Fait » au survol) ; la phrase dessous prend toute la largeur
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 5) {
+                    Text(person?.displayName ?? account?.displayName ?? "").font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    if person?.close == true { Image(systemName: "star").font(.system(size: 11)).foregroundStyle(Theme.text2) }
+                    if person?.muted == true { Image(systemName: "bell.slash").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.text3) }
+                    Text("· " + (person == nil ? (entry.count == 1 ? L.t("calm.notifs.1") : L.t("calm.notifs.n", entry.count)) : Calm.msgs(entry.count)))
+                        .font(.system(size: 12)).foregroundStyle(Theme.text3).lineLimit(1)
+                    Spacer(minLength: 8)
+                    if !hover { Text(PeopleFormat.stamp(entry.last)).font(.system(size: 11).monospacedDigit()).foregroundStyle(Theme.text3).lineLimit(1) }
+                }
+                .frame(height: 18)
+                Text(entry.text).font(.system(size: 12.5)).foregroundStyle(Theme.text2).lineSpacing(3).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    .padding(.trailing, 125)          // la place des deux capsules du survol : la phrase ne saute pas quand elles apparaissent
+            }
+            .overlay(alignment: .topTrailing) {
+                if hover {
+                    HStack(spacing: 6) {
+                        if let person {
+                            capsule("clock", L.t("people.later")) { FeedBubbles.shared.show(.later(person.id)) }.reportFrame(.later)
+                            capsule("checkmark", L.t("people.done")) { store.done(person.id) }
+                        } else {
+                            capsule("checkmark", L.t("people.done")) { store.dismissEntry(entry.id) }
+                        }
+                    }
+                    .offset(y: -1)
+                }
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .background(hover ? Theme.fill2 : Color.clear)
+        .contentShape(Rectangle())
+        .onHover(perform: onHover)
+        .onTapGesture {
+            if let person { store.open(person.id) }
+            else if let account { AppModel.shared.select(account.id, launch: true); store.dismissEntry(entry.id) }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
     }
 }

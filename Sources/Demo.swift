@@ -28,6 +28,15 @@ enum DemoMode {
     }
     /// `--people-bridge` : essai de bout en bout du pont de notifications avec une page de démonstration (capture, avatar, rejeu du clic).
     static var bridge: Bool { CommandLine.arguments.contains("--people-bridge") }
+    /// `--calm <état>` : écran du calme sur une liste fictive (before = L1, digest = L3, settings = L5 avec `--capture-settings --tab 2`).
+    /// `--calm-deliver` pose `before`, `--calm-notify` pose `digest`, quand aucun état n'est donné.
+    static var calmState: String? {
+        let a = CommandLine.arguments
+        if let i = a.firstIndex(of: "--calm"), a.indices.contains(i + 1) { return a[i + 1] }
+        if a.contains("--calm-deliver") { return "before" }
+        if a.contains("--calm-notify") { return "digest" }
+        return nil
+    }
     /// Le mot cherché dans la palette ⌘K en démonstration (G5).
     static var quickQuery: String? { peopleState == "goto" ? "ma" : nil }
 
@@ -39,11 +48,11 @@ enum DemoMode {
 
     static func file() -> StoreFile {
         func a(_ k: String, _ l: String = "") -> Account { var x = Account(key: k, label: l); x.wantsNotifications = false; return x }
-        if peopleState != nil || bridge {
+        if peopleState != nil || bridge || calmState != nil {
             // la liste des comptes des maquettes de la vue Personnes : W M I T S D G
             let list = bridge ? [a("wa"), a("ms")] : [a("wa"), a("ms"), a("ig"), a("tg"), a("sl"), a("dc"), a("gl")]
             let state = peopleState ?? ""
-            return StoreFile(accounts: list, selected: ["intro", "calm"].contains(state) ? nil : list[0].id)
+            return StoreFile(accounts: list, selected: ["intro", "calm"].contains(state) || calmState != nil ? nil : list[0].id)
         }
         if let state = feedState {
             // liste des maquettes du fil : Instagram choisi ; en « balance », X est fermé et LinkedIn libre (maquette F6)
@@ -61,9 +70,9 @@ enum DemoMode {
 
     /// Non lus et veilles de la maquette : Threads et Discord dorment.
     @MainActor static func decorate(_ m: AppModel) {
-        if peopleState != nil || bridge {
-            // vue Personnes : points rouges sur WhatsApp, Messenger et Slack (G1), aucun quand tout est calme
-            let quiet = bridge || ["intro", "calm"].contains(peopleState ?? "")
+        if peopleState != nil || bridge || calmState != nil {
+            // vue Personnes : points rouges sur WhatsApp, Messenger et Slack (G1), aucun quand tout est calme (L1 : avant le résumé)
+            let quiet = bridge || ["intro", "calm"].contains(peopleState ?? "") || ["before", "settings"].contains(calmState ?? "")
             for a in m.accounts { m.sessions[a.id]?.unread = quiet ? 0 : ["wa": 3, "ms": 1, "sl": 3][a.key] ?? 0; m.sessions[a.id]?.demoAwake = true }
             return
         }

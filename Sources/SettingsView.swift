@@ -1,12 +1,12 @@
-// SOCiALS — réglages (maquette 5) : Général, Personnes, Équilibre, Services, Alertes, Performances, Vie privée.
+// SOCiALS — réglages (maquette 5) : Général, Personnes, Le calme, Équilibre, Services, Alertes, Performances, Vie privée.
 import Combine
 import ServiceManagement
 import SwiftUI
 
 private enum SettingsTab: Int, CaseIterable {
-    case general, people, balance, services, alerts, perf, privacy
-    var symbol: String { ["slider.horizontal.3", "person.2", "timer", "square.grid.2x2", "bell", "cpu", "lock"][rawValue] }
-    var titleKey: String { ["set.tab.general", "set.tab.people", "set.tab.balance", "set.tab.services", "set.tab.alerts", "set.tab.perf", "set.tab.privacy"][rawValue] }
+    case general, people, calm, balance, services, alerts, perf, privacy
+    var symbol: String { ["slider.horizontal.3", "person.2", "moon", "timer", "square.grid.2x2", "bell", "cpu", "lock"][rawValue] }
+    var titleKey: String { ["set.tab.general", "set.tab.people", "set.tab.calm", "set.tab.balance", "set.tab.services", "set.tab.alerts", "set.tab.perf", "set.tab.privacy"][rawValue] }
 }
 
 /// Onglet affiché par les réglages : `showSettings(tab:)` le change aussi quand la fenêtre est déjà ouverte.
@@ -15,6 +15,7 @@ final class SettingsNav: ObservableObject {
     static let shared = SettingsNav()
     static let balance = SettingsTab.balance.rawValue
     static let people = SettingsTab.people.rawValue
+    static let calm = SettingsTab.calm.rawValue
     @Published var tab = 0
 }
 
@@ -102,6 +103,7 @@ struct SettingsView: View {
                 switch SettingsTab(rawValue: tab) ?? .general {
                 case .general: GeneralTab()
                 case .people: PeopleTab(model: model)
+                case .calm: CalmTab(model: model)
                 case .balance: BalanceTab(model: model)
                 case .services: ServicesTab(model: model)
                 case .alerts: AlertsTab(model: model)
@@ -111,7 +113,7 @@ struct SettingsView: View {
             }
             .padding(.init(top: 20, leading: 20, bottom: 22, trailing: 20))
         }
-        .frame(width: 680)
+        .frame(width: 760)
         .fixedSize(horizontal: false, vertical: true)
         .background(GeometryReader { Color.clear.preference(key: SettingsHeightKey.self, value: $0.size.height) })
         .onPreferenceChange(SettingsHeightKey.self) { h in AppDelegate.shared?.fitSettings(height: h) }
@@ -610,5 +612,328 @@ private struct PrivacyTab: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - Le calme (L5)
+
+/// Un menu en capsule comme `PopupPill`, mais dont le contenu est libre (règle d'un compte).
+private struct CalmRulePill: View {
+    let account: Account
+    var onWorkHours: () -> Void
+    @ObservedObject var model: AppModel
+
+    private var current: CalmRule { account.calm ?? .now }
+    private func title(_ r: CalmRule) -> String {
+        r == .workHours ? L.t("calm.rule.workHours.range", Calm.hourLabel(CalmPrefs.workStart), Calm.hourLabel(CalmPrefs.workEnd)) : L.t(r.titleKey)
+    }
+
+    var body: some View {
+        Menu {
+            ForEach([CalmRule.now, .workHours, .moments, .silent], id: \.self) { r in
+                Button { model.setCalm(account.id, r) } label: {
+                    if current == r { Label(title(r), systemImage: "checkmark") } else { Text(title(r)) }
+                }
+            }
+            Divider()
+            Button(L.t("calm.hours.title")) { model.setCalm(account.id, .workHours); onWorkHours() }
+            Divider()
+            Button(L.t("calm.remove")) { model.setCalm(account.id, nil) }
+        } label: {
+            HStack(spacing: 8) {
+                Text(title(current)).font(.system(size: 12, weight: .medium))
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.text2)
+            }
+            .padding(.leading, 11).padding(.trailing, 8).frame(height: 24)
+            .background(Capsule().fill(Theme.fill))
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+    }
+}
+
+private struct CalmTab: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject private var center = CalmCenter.shared
+    @ObservedObject private var store = PeopleStore.shared
+    @ObservedObject private var focus = FocusWatcher.shared
+    @State private var editing: Int?
+    @State private var addClose = false
+    @State private var hoursFor: UUID?
+    @State private var focusHelp = false
+
+    private func note(_ key: String) -> some View {
+        brandText(L.t(key)).font(.system(size: 11.5)).foregroundStyle(Theme.text2).lineSpacing(2.4).fixedSize(horizontal: false, vertical: true)
+            .frame(minHeight: 16.1, alignment: .topLeading)
+            .padding(.init(top: 7, leading: 8, bottom: 0, trailing: 8))
+    }
+
+    private func date(_ minutes: Int) -> Date {
+        PeopleClock.calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: PeopleClock.now) ?? PeopleClock.now
+    }
+    private func minutes(_ d: Date) -> Int { let c = PeopleClock.calendar.dateComponents([.hour, .minute], from: d); return (c.hour ?? 0) * 60 + (c.minute ?? 0) }
+
+    private var close: [Person] { store.people.filter { $0.close && $0.state != .hidden } }
+    private var exceptions: [Account] { model.ordered.filter { $0.calm != nil }.sorted { ($0.calmSince ?? .distantPast) < ($1.calmSince ?? .distantPast) } }
+    private var others: [Account] { model.ordered.filter { $0.calm == nil && !$0.isApp } }
+
+    var body: some View {
+        let _ = center.tick
+        VStack(spacing: 20) {
+            messages
+            closeGroup
+            exceptionsGroup
+            macGroup
+        }
+        .sheet(isPresented: $addClose) { AddCloseSheet() }
+        .sheet(item: Binding(get: { hoursFor.map { HoursTarget(id: $0) } }, set: { hoursFor = $0?.id })) { _ in WorkHoursSheet() }
+        .onAppear { FocusWatcher.shared.poll() }
+    }
+
+    // « Messages » : Vous prévenir (Tout de suite | Par moments) et, par moments, les moments
+    private var messages: some View {
+        let moments = CalmPrefs.moments
+        return VStack(alignment: .leading, spacing: 0) {
+            SGroup(title: L.t("calm.messages")) {
+                SRow {
+                    Text(L.t("calm.notifyyou")).font(.system(size: 13))
+                    Spacer(minLength: 8)
+                    CapsuleSegmented(options: [(CalmMode.now, L.t("calm.mode.now")), (CalmMode.moments, L.t("calm.mode.moments"))],
+                                     selection: Binding(get: { CalmPrefs.mode }, set: { center.setMode($0) }), width: 240)
+                }
+                if CalmPrefs.mode == .moments {
+                    SDivider()
+                    SRow {
+                        Text(L.t("calm.moments")).font(.system(size: 13))
+                        Spacer(minLength: 8)
+                        HStack(spacing: 6) {
+                            ForEach(moments, id: \.self) { m in chip(m, count: moments.count) }
+                            if moments.count < CalmPrefs.maxMoments {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "plus").font(.system(size: 11, weight: .bold))
+                                    Text(L.t("calm.add")).font(.system(size: 12.5, weight: .medium))
+                                }
+                                .foregroundStyle(Color.accentColor)
+                                .padding(.horizontal, 10).frame(height: 28)
+                                .contentShape(Capsule())
+                                .onTapGesture { center.addMoment() }
+                                .accessibilityAddTraits(.isButton)
+                            }
+                        }
+                    }
+                    .frame(minHeight: 48)
+                }
+            }
+            if CalmPrefs.mode == .moments { note("calm.moments.note") }
+        }
+    }
+
+    private func chip(_ m: Int, count: Int) -> some View {
+        Text(Calm.minutesLabel(m)).font(.system(size: 12.5, weight: .medium).monospacedDigit())
+            .padding(.horizontal, 13).frame(height: 28)
+            .background(Capsule().fill(Theme.fill))
+            .contentShape(Capsule())
+            .onTapGesture { editing = m }
+            .contextMenu { if count > 1 { Button(L.t("calm.delete")) { center.removeMoment(m) } } }
+            .popover(isPresented: Binding(get: { editing == m }, set: { if !$0 && editing == m { editing = nil } }), arrowEdge: .bottom) {
+                DatePicker("", selection: Binding(get: { date(m) }, set: { d in
+                    let n = minutes(d)
+                    center.replaceMoment(m, with: n)
+                    if CalmPrefs.moments.contains(n) { editing = n }
+                }), displayedComponents: .hourAndMinute)
+                    .labelsHidden().datePickerStyle(.stepperField).environment(\.locale, L.locale).padding(14)
+            }
+            .accessibilityAddTraits(.isButton)
+    }
+
+    // « Toujours me prévenir » : les proches, avatars de 44
+    private var closeGroup: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SGroup(title: L.t("calm.menu.close")) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 74, maximum: 74), spacing: 4)], alignment: .leading, spacing: 10) {
+                    ForEach(close) { p in
+                        VStack(spacing: 6) {
+                            PersonAvatar(person: p, size: 44)
+                            Text(p.displayName).font(.system(size: 11.5)).lineLimit(1)
+                        }
+                        .frame(width: 74)
+                        .contentShape(Rectangle())
+                        .contextMenu { Button(L.t("calm.remove")) { store.setClose(p.id, false) } }
+                    }
+                    VStack(spacing: 6) {
+                        Circle().fill(Theme.fill).frame(width: 44, height: 44)
+                            .overlay { Image(systemName: "plus").font(.system(size: 16, weight: .semibold)).foregroundStyle(Color.accentColor) }
+                        Text(L.t("calm.add")).font(.system(size: 11.5)).foregroundStyle(Theme.text2)
+                    }
+                    .frame(width: 74)
+                    .contentShape(Rectangle())
+                    .onTapGesture { addClose = true }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isButton)
+                }
+                .padding(.init(top: 12, leading: 10, bottom: 10, trailing: 10))
+            }
+            note("calm.close.note")
+        }
+    }
+
+    // « Exceptions par service »
+    private var exceptionsGroup: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SGroup(title: L.t("calm.exceptions")) {
+                ForEach(exceptions) { a in
+                    SRow {
+                        ServiceTile(account: a, icon: model.sessions[a.id]?.icon, size: 22)
+                        (Text(a.displayName) + Text(a.label.isEmpty ? "" : " · \(a.label)").foregroundColor(Theme.text2)).font(.system(size: 13)).lineLimit(1)
+                        Spacer(minLength: 8)
+                        CalmRulePill(account: a, onWorkHours: { hoursFor = a.id }, model: model)
+                    }
+                    .contextMenu { Button(L.t("calm.remove")) { model.setCalm(a.id, nil) } }
+                    SDivider()
+                }
+                Menu {
+                    ForEach(others) { a in
+                        Button(a.displayName + (a.label.isEmpty ? "" : " · \(a.label)")) {
+                            model.setCalm(a.id, CalmPrefs.mode == .moments ? CalmRule.now : CalmRule.moments)
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "plus").font(.system(size: 12, weight: .bold)).frame(width: 22)
+                        Text(L.t("calm.addexception")).font(.system(size: 13))
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(Color.accentColor)
+                    .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 42)
+                    .contentShape(Rectangle())
+                }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+                .disabled(others.isEmpty).opacity(others.isEmpty ? 0.45 : 1)
+            }
+            note("calm.exceptions.note")
+        }
+    }
+
+    // « Sur ce Mac » : la concentration et la rédaction par Apple Intelligence
+    private var macGroup: some View {
+        let ai = CalmWriter.status
+        let focusReason = focus.reason
+        return VStack(alignment: .leading, spacing: 0) {
+            SGroup(title: L.t("calm.onmac")) {
+                SRow {
+                    SwitchRow(title: L.t("calm.focus"), subtitle: L.t(focusReason ?? "calm.focus.sub"),
+                              isOn: Binding(get: { CalmPrefs.followFocus && focusReason == nil }, set: { v in center.setFollowFocus(v); focusHelp = v }))
+                        .disabled(focusReason != nil).opacity(focusReason != nil ? 0.5 : 1)
+                }
+                SDivider()
+                SRow {
+                    SwitchRow(title: L.t("calm.ai"), subtitle: L.t(ai.reason ?? "calm.ai.sub"),
+                              isOn: Binding(get: { CalmPrefs.aiSummaries && ai.ok }, set: { center.setAI($0) }))
+                        .disabled(!ai.ok).opacity(ai.ok ? 1 : 0.5)
+                }
+            }
+            if focusHelp && CalmPrefs.followFocus { note("calm.focus.help") }
+        }
+    }
+}
+
+private struct HoursTarget: Identifiable { let id: UUID }
+
+/// « Heures de travail… » : les jours (pastilles comme les jours sans fil) et les deux heures.
+private struct WorkHoursSheet: View {
+    @ObservedObject private var center = CalmCenter.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var days = CalmPrefs.workDays
+    @State private var start = CalmPrefs.workStart
+    @State private var end = CalmPrefs.workEnd
+
+    private func date(_ m: Int) -> Date { PeopleClock.calendar.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: PeopleClock.now) ?? PeopleClock.now }
+    private func minutes(_ d: Date) -> Int { let c = PeopleClock.calendar.dateComponents([.hour, .minute], from: d); return (c.hour ?? 0) * 60 + (c.minute ?? 0) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(L.t("calm.hours.title")).font(.system(size: 15, weight: .semibold)).padding(.bottom, 12)
+            VStack(spacing: 0) {
+                SRow {
+                    Text(L.t("calm.hours.days")).font(.system(size: 13))
+                    Spacer(minLength: 8)
+                    HStack(spacing: 4) {
+                        ForEach(0..<7, id: \.self) { i in
+                            let on = days.contains(i)
+                            Text(FeedClock.initials[i]).font(.system(size: 11, weight: .semibold)).foregroundStyle(on ? Color.white : Theme.text2)
+                                .frame(width: 24, height: 24).background(Circle().fill(on ? Color.accentColor : Theme.fill)).contentShape(Circle())
+                                .onTapGesture { if on { days.remove(i) } else { days.insert(i) } }
+                                .accessibilityLabel(FeedClock.initials[i]).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                        }
+                    }
+                }
+                SDivider()
+                SRow {
+                    Text(L.t("calm.hours.from")).font(.system(size: 13))
+                    Spacer(minLength: 8)
+                    DatePicker("", selection: Binding(get: { date(start) }, set: { start = minutes($0) }), displayedComponents: .hourAndMinute).labelsHidden().datePickerStyle(.stepperField)
+                }
+                SDivider()
+                SRow {
+                    Text(L.t("calm.hours.to")).font(.system(size: 13))
+                    Spacer(minLength: 8)
+                    DatePicker("", selection: Binding(get: { date(end) }, set: { end = minutes($0) }), displayedComponents: .hourAndMinute).labelsHidden().datePickerStyle(.stepperField)
+                }
+            }
+            .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(cardBG))
+            HStack {
+                Spacer()
+                Button(L.t("set.people.hidden.done")) {
+                    center.setWorkHours(days: days, start: min(start, end - 30), end: max(end, start + 30))
+                    dismiss()
+                }.buttonStyle(CapsuleButtonStyle(prominent: true, height: 30, hPad: 18))
+            }
+            .padding(.top, 16)
+        }
+        .padding(20).frame(width: 420).background(settingsBG)
+    }
+}
+
+/// « Ajouter » un proche : les personnes connues, avec recherche.
+private struct AddCloseSheet: View {
+    @ObservedObject private var store = PeopleStore.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+
+    private var candidates: [Person] {
+        store.visible.filter { !$0.close && store.matches($0, query) }.sorted { $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(L.t("calm.addclose.title")).font(.system(size: 15, weight: .semibold)).padding(.bottom, 12)
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(Theme.text3)
+                TextField(L.t("people.search"), text: $query).textFieldStyle(.plain).font(.system(size: 12.5))
+            }
+            .padding(.horizontal, 12).frame(height: 30).background(Capsule().fill(Theme.fill)).padding(.bottom, 10)
+            ScrollView(.vertical, showsIndicators: true) {
+                VStack(spacing: 0) {
+                    if candidates.isEmpty { SRow { Text(L.t("quick.none")).font(.system(size: 13)).foregroundStyle(Theme.text2); Spacer() } }
+                    ForEach(Array(candidates.enumerated()), id: \.element.id) { i, p in
+                        if i > 0 { SDivider() }
+                        SRow {
+                            PersonAvatar(person: p, size: 28)
+                            Text(p.displayName).font(.system(size: 13)).lineLimit(1)
+                            Spacer(minLength: 8)
+                        }
+                        .contentShape(Rectangle())
+                        .onTapGesture { store.setClose(p.id, true); dismiss() }
+                    }
+                }
+            }
+            .frame(maxHeight: 300)
+            .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(cardBG))
+            HStack {
+                Spacer()
+                Button(L.t("common.cancel")) { dismiss() }.buttonStyle(CapsuleButtonStyle(height: 30, hPad: 18))
+            }
+            .padding(.top, 16)
+        }
+        .padding(20).frame(width: 400).background(settingsBG)
     }
 }

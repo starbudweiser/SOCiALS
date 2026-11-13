@@ -51,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         engine.installAppMenuItem()
 
         scheduleFeedDemo()
+        scheduleCalm()
         schedulePeopleDemo()
         let wantsCapture = arg("--capture") != nil || arg("--capture-settings") != nil || arg("--capture-about") != nil || arg("--hittest") != nil
         if wantsCapture { runCaptures() }
@@ -110,6 +111,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
     }
 
+    /// Le calme : un moment manqué (Mac en veille, appli fermée) est livré au réveil et au lancement ; la concentration est surveillée.
+    private func scheduleCalm() {
+        FocusWatcher.shared.start()
+        if DemoMode.enabled {
+            if args.contains("--focus-on") { CalmPrefs.followFocus = true }       // une concentration simulée, suivie
+            if let m = arg("--calm-mode"), let mode = CalmMode(rawValue: m) { CalmPrefs.mode = mode }
+            if args.contains("--calm-ai") { Task { await CalmWriter.demo(); NSApp.terminate(nil) } }
+            if args.contains("--calm-notify") { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { Notifier.demoCheck() } }
+            if args.contains("--calm-deliver") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { PeopleStore.shared.deliverNow() } }
+            return
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { MainActor.assumeIsolated { PeopleStore.shared.minuteTick() } }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { PeopleStore.shared.minuteTick() }
+    }
+
     private func demoPeopleAct(_ name: String) {
         let m = AppModel.shared, store = PeopleStore.shared
         switch name {
@@ -119,6 +137,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         case "undo": print("undo : \(Presence.shared.mainWindow?.tryToPerform(Selector(("undo:")), with: nil) ?? false)")
         case "later1h": if let id = m.currentPersonID { store.later(id, until: PeopleClock.now.addingTimeInterval(3600)) }
         case "dump": break
+        // le calme : « Voir maintenant », « Tout ranger », fin d'une concentration simulée, changement de mode
+        case "deliver": store.deliverNow()
+        case "tidy": store.tidyAll()
+        case "focus_off": FocusWatcher.shared.endSimulation()
+        case "mode_now": CalmCenter.shared.setMode(.now)
+        case "mode_moments": CalmCenter.shared.setMode(.moments)
+        case "open_digest": if let d = store.liveDigest { m.openDigest(d.id) }
+        case "missed": store.simulateMissed()            // un moment manqué : livré au « lancement suivant », avec son heure réelle
+        case "roundtrip": store.roundTrip()
+        case "focus": print(FocusWatcher.shared.probe())
         case "menu":
             // le menu de l'icône (C8), lu entrée par entrée ; les lignes de personnes sont dessinées dans `<SOCIALS_MENU_PNG>` (essai)
             let menu = Presence.shared.makeMenu()
@@ -133,6 +161,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         default:
             if name.hasPrefix("open_"), let p = store.people.first(where: { $0.displayName == String(name.dropFirst(5)) }) { store.open(p.id) }
             if name.hasPrefix("read_"), let a = m.accounts.first(where: { $0.key == String(name.dropFirst(5)) }) { store.unreadCleared(a.id) }
+            for (prefix, apply) in [("close_", { (id: UUID) in store.setClose(id, true) }), ("mute_", { (id: UUID) in store.setMuted(id, true) }),
+                                    ("normal_", { (id: UUID) in store.setClose(id, false); store.setMuted(id, false) })] where name.hasPrefix(prefix) {
+                if let p = store.people.first(where: { $0.displayName == String(name.dropFirst(prefix.count)) }) { apply(p.id) }
+            }
+            if name.hasPrefix("ingest:") { store.demoIngest(String(name.dropFirst(7))) }       // ingest:Nom|clé|texte
+            if name.hasPrefix("rule_") {         // rule_<clé>_<now|workHours|moments|silent|rest> : exception du calme d'un compte
+                let parts = name.split(separator: "_").map(String.init)
+                if parts.count == 3, let a = m.accounts.first(where: { $0.key == parts[1] }) { m.setCalm(a.id, CalmRule(rawValue: parts[2])) }
+            }
         }
         print(store.dump())
     }
@@ -246,7 +283,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             w.titlebarSeparatorStyle = .none
             w.isReleasedWhenClosed = false
             let h = host.view.fittingSize.height
-            w.setFrame(NSRect(x: 0, y: 0, width: 680, height: h > 100 ? h : 600), display: false)
+            w.setFrame(NSRect(x: 0, y: 0, width: 760, height: h > 100 ? h : 600), display: false)
             w.backgroundColor = Theme.chatNS
             settingsWindow = w
             if settingsHeight > 100 { fitSettings(height: settingsHeight) }
@@ -263,7 +300,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         settingsHeight = h
         guard let w = settingsWindow else { return }
         let f = w.frame
-        w.setFrame(NSRect(x: f.minX, y: f.maxY - h, width: 680, height: h), display: true)
+        w.setFrame(NSRect(x: f.minX, y: f.maxY - h, width: 760, height: h), display: true)
     }
 
     // MARK: essais sans fenêtre au premier plan

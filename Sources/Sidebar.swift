@@ -161,6 +161,14 @@ struct PeopleList: View {
         .padding(.init(top: top, leading: 10, bottom: 6, trailing: 10))
     }
 
+    private func headerText(_ title: String, top: CGFloat) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.text2).lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.init(top: top, leading: 10, bottom: 6, trailing: 10))
+    }
+
     /// La ligne de 44 px d'une liste vide : « Personne pour l'instant » (aucune personne connue) ou « Personne ne vous attend ».
     private func emptyRow(none: Bool) -> some View {
         HStack(spacing: 10) {
@@ -180,10 +188,17 @@ struct PeopleList: View {
         let waiting = store.waiting.filter { store.matches($0, q) }
         let later = store.later.filter { store.matches($0, q) }
         let recent = store.recent.filter { store.matches($0, q) }
+        let muted = store.muted.filter { store.matches($0, q) }
         let searching = !q.isEmpty
+        // le calme : le résumé livré, puis ce qui attend le prochain ; en recherche, leurs personnes restent trouvables une à une
+        let live = store.liveDigest
+        let next = store.nextSummary
+        let heldFound = searching ? store.held.filter { store.matches($0, q) } : []
+        let digestFound = searching ? store.people.filter { $0.state == .digest && store.matches($0, q) } : []
+        let any = !waiting.isEmpty || !later.isEmpty || !recent.isEmpty || !muted.isEmpty || !heldFound.isEmpty || !digestFound.isEmpty
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 0) {
-                if searching && waiting.isEmpty && later.isEmpty && recent.isEmpty {
+                if searching && !any {
                     Text(L.t("quick.none")).font(.system(size: 12)).foregroundStyle(Theme.text2).frame(maxWidth: .infinity, minHeight: 60)
                 } else {
                     if !searching || !waiting.isEmpty {
@@ -191,9 +206,32 @@ struct PeopleList: View {
                         if waiting.isEmpty { emptyRow(none: store.visible.isEmpty) }
                         ForEach(waiting) { PersonRow(model: model, person: $0, big: true) }
                     }
+                    if !searching, let live {
+                        headerText(live.title, top: 16)
+                        DigestSummaryRow(items: store.stackItems(store.liveEntries), people: store.liveEntries.count,
+                                         subtitle: L.t("calm.sub.done", Calm.msgs(store.liveEntries.reduce(0) { $0 + $1.count }), PeopleFormat.hourLabel(live.deliveredAt)),
+                                         selected: model.selectedDigestID == live.id) { model.openDigest(live.id) }
+                    }
+                    if !searching, next.people > 0 {
+                        header("calm.next", top: 16)
+                        let at = Calm.nextMoment(after: PeopleClock.now).map(PeopleFormat.hourLabel) ?? ""
+                        DigestSummaryRow(items: store.stackItems(nil), people: next.people, subtitle: L.t("calm.sub.next", Calm.msgs(next.messages), at), selected: false) { store.deliverNow() }
+                    }
+                    if !digestFound.isEmpty, let live {
+                        headerText(live.title, top: 16)
+                        ForEach(digestFound) { PersonRow(model: model, person: $0, big: false) }
+                    }
+                    if !heldFound.isEmpty {
+                        header("calm.next", top: 16)
+                        ForEach(heldFound) { PersonRow(model: model, person: $0, big: false) }
+                    }
                     if !later.isEmpty {
                         header("people.later", top: 16)
                         ForEach(later) { PersonRow(model: model, person: $0, big: false) }
+                    }
+                    if !muted.isEmpty {
+                        header("calm.muted", top: 16)
+                        ForEach(muted) { PersonRow(model: model, person: $0, big: false) }
                     }
                     if !recent.isEmpty {
                         header("people.recent", top: 16)
@@ -206,6 +244,55 @@ struct PeopleList: View {
     }
 }
 
+/// Pile d'avatars de 24 (contour `ring`, décalage −7) : jusqu'à trois personnes, ou la tuile d'un compte.
+struct AvatarStack: View {
+    let items: [StackItem]
+    var size: CGFloat = 24
+    var body: some View {
+        HStack(spacing: -7 * size / 24) {
+            ForEach(Array(items.prefix(3).enumerated()), id: \.offset) { _, it in
+                Group {
+                    switch it {
+                    case .person(let p): PersonAvatar(person: p, size: size)
+                    case .account(let a): ServiceTile(account: a, icon: AppModel.shared.sessions[a.id]?.icon, size: size).glyph(0.46)
+                    }
+                }
+                .background(Circle().fill(Theme.ring).padding(-2))
+            }
+        }
+    }
+}
+
+/// Ligne de résumé de 48 px (L1, L3) : pile d'avatars, « %d personnes », sous-titre, chevron. Sans aperçu.
+struct DigestSummaryRow: View {
+    let items: [StackItem]
+    let people: Int
+    let subtitle: String
+    let selected: Bool
+    let action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            AvatarStack(items: items)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(Calm.ppl(people)).font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
+                Text(subtitle).font(.system(size: 11.5)).foregroundStyle(Theme.text2).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.text3)
+        }
+        .padding(.horizontal, 10).frame(height: 48)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(selected ? Theme.fill2 : hover ? Theme.fill : .clear))
+        .contentShape(Rectangle())
+        .onHover { hover = $0 }
+        .onTapGesture(perform: action)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Calm.ppl(people) + ", " + subtitle)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
 /// Une personne : ligne de 54 px (Vous attendent) ou de 42 px (Plus tard, Récemment). Un clic l'ouvre ; clic droit : son menu (G4).
 struct PersonRow: View {
     @ObservedObject var model: AppModel
@@ -215,7 +302,17 @@ struct PersonRow: View {
 
     private var selected: Bool { model.currentPersonID == person.id }
 
-    private var timeText: String { person.state == .later ? PeopleFormat.cap(PeopleFormat.when(person.shownDate)) : PeopleFormat.stamp(person.shownDate) }
+    private var timeText: String {
+        person.state == .later ? PeopleFormat.cap(PeopleFormat.when(person.shownDate)) : PeopleFormat.stamp(person.state == .held || person.state == .digest ? person.lastDate : person.shownDate)
+    }
+
+    /// Le nom, suivi d'une étoile de 11 (contour, `text2`) quand la personne est un proche.
+    private func name(_ weight: Font.Weight) -> some View {
+        HStack(spacing: 5) {
+            Text(person.displayName).font(.system(size: 13, weight: weight)).lineLimit(1)
+            if person.close { Image(systemName: "star").font(.system(size: 11)).foregroundStyle(Theme.text2) }
+        }
+    }
 
     @ViewBuilder private var preview: some View {
         if person.reminder {
@@ -231,11 +328,11 @@ struct PersonRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            PersonAvatar(person: person, size: big ? 36 : 28, badge: big ? 15 : 13)
+            PersonAvatar(person: person, size: big ? 36 : 28, badge: big ? 15 : 13).opacity(person.muted && !big ? 0.75 : 1)
             if big {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(person.displayName).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                        name(.semibold)
                         Spacer(minLength: 0)
                         Text(timeText).font(.system(size: 11).monospacedDigit()).foregroundStyle(Theme.text3).lineLimit(1)
                     }
@@ -246,13 +343,17 @@ struct PersonRow: View {
                     }
                 }
             } else {
-                Text(person.displayName).font(.system(size: 13)).lineLimit(1)
+                name(.regular)
                 Spacer(minLength: 0)
-                HStack(spacing: 4) {
-                    if person.state == .later { Image(systemName: "clock").font(.system(size: 12)) }
-                    Text(timeText).font(.system(size: 11).monospacedDigit()).lineLimit(1)
+                if person.muted {
+                    Image(systemName: "bell.slash").font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.text3)
+                } else {
+                    HStack(spacing: 4) {
+                        if person.state == .later { Image(systemName: "clock").font(.system(size: 12)) }
+                        Text(timeText).font(.system(size: 11).monospacedDigit()).lineLimit(1)
+                    }
+                    .foregroundStyle(Theme.text3)
                 }
-                .foregroundStyle(Theme.text3)
             }
         }
         .padding(.horizontal, 10).frame(height: big ? 54 : 42)
@@ -293,6 +394,9 @@ struct PersonMenu: View {
             }
         }
         Button(L.t("people.menu.done")) { store.done(person.id) }.disabled(person.state == .recent)
+        Divider()
+        Toggle(L.t("calm.menu.close"), isOn: Binding(get: { store.person(person.id)?.close ?? person.close }, set: { store.setClose(person.id, $0) }))
+        Toggle(L.t("calm.menu.mute"), isOn: Binding(get: { store.person(person.id)?.muted ?? person.muted }, set: { store.setMuted(person.id, $0) }))
         Divider()
         Button(L.t("ctx.rename")) {
             if let name = Dialogs.renamePerson(current: person.displayName) { store.rename(person.id, to: name) }
@@ -492,10 +596,23 @@ struct AccountMenu: View {
         Divider()
     }
 
+    /// L4 · « Prévenir » : Comme le reste, Tout de suite, Heures de travail, Par moments, Silencieux (coche sur le choix), puis « Réglages du calme… ».
+    @ViewBuilder private var calmMenu: some View {
+        Menu(L.t("calm.menu.notify")) {
+            Toggle(L.t("calm.rule.rest"), isOn: Binding(get: { account.calm == nil }, set: { _ in model.setCalm(account.id, nil) }))
+            ForEach(CalmRule.allCases, id: \.self) { r in
+                Toggle(L.t(r.titleKey), isOn: Binding(get: { account.calm == r }, set: { _ in model.setCalm(account.id, r) }))
+            }
+            Divider()
+            Button(L.t("calm.menu.settings")) { AppDelegate.shared?.showSettings(tab: SettingsNav.calm) }
+        }
+    }
+
     @ViewBuilder private var webMenu: some View {
         Button(L.t("ctx.reload")) { session.reload() }
         if session.isLoaded { Button(L.t("ctx.sleep")) { session.hibernate() } } else { Button(L.t("ctx.wake")) { session.wake() } }
         Toggle(L.t("ctx.notifs"), isOn: Binding(get: { account.notifications }, set: { v in model.update(account.id) { $0.notifications = v } }))
+        calmMenu
         Divider()
         if let mode = account.feed { feedMenu(mode) }
         Button(L.t("ctx.rename")) {
@@ -651,6 +768,11 @@ struct PeopleRail: View {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 10) {
                     ForEach(store.waiting) { PersonRailItem(model: model, person: $0) }
+                    if let live = store.liveDigest {
+                        // C3 : le résumé livré, après les personnes qui attendent, sous un séparateur ; un clic ouvre L3
+                        Rectangle().fill(Theme.sep).frame(width: 28, height: 0.5).padding(.vertical, 2)
+                        DigestRailItem(model: model, digest: live)
+                    }
                 }
                 .padding(.vertical, 6).frame(maxWidth: .infinity)
             }
@@ -721,6 +843,41 @@ struct PersonRailItem: View {
         .onTapGesture { PeopleStore.shared.open(person.id) }
         .contextMenu { PersonMenu(person: person) }
         .accessibilityLabel(person.displayName)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// Le résumé livré dans le rail (C3) : pile de 2 avatars de 26, l'heure dessous (« 13 h »).
+struct DigestRailItem: View {
+    @ObservedObject var model: AppModel
+    let digest: Digest
+    @ObservedObject private var store = PeopleStore.shared
+    @State private var hover = false
+    @State private var box = AnchorBox()
+    private var selected: Bool { model.selectedDigestID == digest.id }
+
+    private var midY: CGFloat {
+        guard let v = box.view, let w = v.window else { return 0 }
+        return w.frame.height - v.convert(v.bounds, to: nil).midY
+    }
+
+    var body: some View {
+        let entries = store.liveEntries
+        VStack(spacing: 3) {
+            AvatarStack(items: Array(store.stackItems(entries).prefix(2)), size: 26)
+            Text(digest.railLabel).font(.system(size: 11).monospacedDigit()).foregroundStyle(Theme.text3).lineLimit(1)
+        }
+        .frame(width: 52).padding(.vertical, 4)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(selected ? Theme.fill2 : hover ? Theme.fill : .clear))
+        .contentShape(Rectangle())
+        .background(TileAnchor(box: box))
+        .onHover { inside in
+            hover = inside
+            let tip = RailTip(id: digest.id, title: digest.title, detail: Calm.digestCounts(messages: entries.reduce(0) { $0 + $1.count }, people: entries.count), y: midY)
+            if inside { model.railTip = tip } else if model.railTip?.id == digest.id { model.railTip = nil }
+        }
+        .onTapGesture { model.openDigest(digest.id) }
+        .accessibilityLabel(digest.title)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 }

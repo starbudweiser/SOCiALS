@@ -243,9 +243,12 @@ final class NotifierDelegate: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                             withCompletionHandler completionHandler: @escaping () -> Void) {
         let info = response.notification.request.content.userInfo
-        let account = info["account"] as? String, path = info["path"] as? String, person = info["person"] as? String
+        let account = info["account"] as? String, path = info["path"] as? String, person = info["person"] as? String, digest = info["digest"] as? String
         Task { @MainActor in
-            if let person, let id = UUID(uuidString: person) {
+            if let digest, let id = UUID(uuidString: digest) {
+                Presence.shared.showMain()
+                AppModel.shared.openDigest(id)
+            } else if let person, let id = UUID(uuidString: person) {
                 Presence.shared.showMain()
                 PeopleStore.shared.open(id)
             } else if let account, let id = UUID(uuidString: account) {
@@ -653,10 +656,18 @@ final class ServiceSession: NSObject, ObservableObject, WKNavigationDelegate, WK
         switch t {
         case "notify":
             let title = d["title"] as? String ?? "", body = d["body"] as? String ?? ""
-            // la liste des personnes d'abord (elle ne dépend ni de « Ne pas déranger » ni des réglages de bannières), puis la notification du système
-            PeopleStore.shared.ingest(account: account, title: title, body: body, icon: d["icon"] as? String, noteID: (d["id"] as? NSNumber)?.intValue,
-                                      link: (d["link"] as? String).flatMap { $0.isEmpty ? nil : $0 })
-            Notifier.post(from: self, title: title, body: body, tag: d["tag"] as? String ?? "")
+            // la liste des personnes d'abord (elle ne dépend ni de « Ne pas déranger » ni des réglages de bannières), puis le calme décide
+            // ce que devient la notification : bannière, bannière d'un proche, liste seule, ou gardée pour le prochain résumé
+            let tag = d["tag"] as? String ?? ""
+            let person = PeopleStore.shared.ingest(account: account, title: title, body: body, icon: d["icon"] as? String, noteID: (d["id"] as? NSNumber)?.intValue,
+                                                   link: (d["link"] as? String).flatMap { $0.isEmpty ? nil : $0 })
+            let decision = Calm.decide(account: account, person: person)
+            PeopleStore.shared.settle(person: person, account: account, decision: decision, title: title, body: body)
+            switch decision {
+            case .banner: Notifier.post(from: self, title: title, body: body, tag: tag)
+            case .bannerClose: if let person { Notifier.postClose(from: self, person: person, body: body, tag: tag) }
+            case .listOnly, .hold: break
+            }
         case "icon":
             if let id = (d["id"] as? NSNumber)?.intValue, let data = d["data"] as? String { PeopleStore.shared.iconArrived(accountID: self.id, noteID: id, dataURL: data) }
         case "perm":

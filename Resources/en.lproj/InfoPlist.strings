@@ -1,2 +1,3 @@
 "NSCameraUsageDescription" = "SOCiALS uses the camera for your services' video calls.";
 "NSMicrophoneUsageDescription" = "SOCiALS uses the microphone for your services' calls and voice messages.";
+"NSFocusStatusUsageDescription" = "SOCiALS checks whether a Focus is active, to keep messages until the summary. It does not know which one.";

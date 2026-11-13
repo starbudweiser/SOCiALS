@@ -33,6 +33,8 @@ enum Theme {
     static let fill = dyn(dark: NSColor(white: 1, alpha: 0.08), light: NSColor(white: 0, alpha: 0.05))
     /// Remplissage appuyé : ligne sélectionnée, onglet actif.
     static let fill2 = dyn(dark: NSColor(white: 1, alpha: 0.15), light: NSColor(white: 0, alpha: 0.09))
+    /// Remplissage aplati sur le fond de la fenêtre (`--fill-solid` des maquettes du calme) : l'anneau des pastilles de la frise.
+    static let fillSolid = dyn(dark: NSColor(srgbRed: 0x23 / 255, green: 0x23 / 255, blue: 0x27 / 255, alpha: 1), light: NSColor(srgbRed: 0xeb / 255, green: 0xeb / 255, blue: 0xef / 255, alpha: 1))
     static let sep = Color(nsColor: .separatorColor)
     static let text2 = Color(nsColor: .secondaryLabelColor)
     static let text3 = Color(nsColor: .tertiaryLabelColor)

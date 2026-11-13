@@ -1,2 +1,3 @@
 "NSCameraUsageDescription" = "SOCiALS usa la fotocamera per le videochiamate dei vostri servizi.";
 "NSMicrophoneUsageDescription" = "SOCiALS usa il microfono per le chiamate e i messaggi vocali dei vostri servizi.";
+"NSFocusStatusUsageDescription" = "SOCiALS controlla se è attiva una Full immersion, per tenere i messaggi fino al riepilogo. Non sa quale.";
