@@ -649,12 +649,18 @@ struct PeopleHome: View {
 /// Le contenu du service dans une carte arrondie, filet de 0,5 px. Le filet et les coins de la vue WebKit sont dessinés par `WebHostView`.
 struct ContentCard: View {
     @ObservedObject var model: AppModel
+    @ObservedObject private var glance = Glance.shared
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: M.cardRadius, style: .continuous)
         ZStack {
             shape.fill(Theme.win)
             WebContainer(model: model)
             if let s = model.selected, s.isApp { AppLauncherPanel(session: s) }
+            // la vue web du compte affiché est dans le coup d'œil : une plaque sobre à sa place
+            if let id = model.selectedID, glance.lent.contains(id) {
+                Rectangle().fill(Theme.win)
+                Text(L.t("glance.lent")).font(.system(size: 12)).foregroundStyle(Theme.text2)
+            }
         }
         .clipShape(shape)
         .overlay { if model.selected?.isApp == true { shape.strokeBorder(Theme.sep, lineWidth: 0.5) } }
@@ -712,13 +718,15 @@ struct WebContainer: NSViewRepresentable {
     @ObservedObject var model: AppModel
     /// Le voile du temps écoulé apparaît et disparaît avec la séance.
     @ObservedObject private var feed = FeedCenter.shared
+    /// Les vues prêtées au coup d'œil : la fenêtre n'y touche pas tant qu'elles sont dans le panneau.
+    @ObservedObject private var glance = Glance.shared
 
     func makeNSView(context: Context) -> WebHostView { WebHostView() }
 
     func updateNSView(_ v: WebHostView, context: Context) {
         _ = model.structureTick
         let items: [(UUID, WKWebView)] = model.sessions.compactMap { id, s in s.webView.map { (id, $0) } }
-        v.sync(items, selected: model.selectedID)
+        v.sync(items, selected: model.selectedID, lent: glance.lent)
         v.setDim(model.showAdd) { withAnimation(.spring(response: 0.3, dampingFraction: 1)) { model.showAdd = false } }
         v.setTip(model.railTip)
         let veilID = feed.veil == model.selectedID ? feed.veil : nil
@@ -732,6 +740,8 @@ private final class TipHost<V: View>: NSHostingView<V> {
 }
 
 final class WebHostView: NSView {
+    /// La vue de la fenêtre principale (le coup d'œil lui rend les vues web qu'il a prêtées sans attendre une mise à jour de SwiftUI).
+    private(set) static weak var current: WebHostView?
     private var lastSelected: UUID?
     private var tipView: TipHost<RailTipView>?
     /// Voile de la feuille d'ajout, posé au-dessus des vues WebKit (qui restent sinon devant tout voile de SwiftUI) ; un clic le ferme.
@@ -752,6 +762,7 @@ final class WebHostView: NSView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
+        Self.current = self
         wantsLayer = true
         layer?.cornerRadius = M.cardRadius
         layer?.cornerCurve = .continuous
@@ -812,10 +823,11 @@ final class WebHostView: NSView {
         if let t = tipView { addSubview(t, positioned: .above, relativeTo: nil) }
     }
 
-    func sync(_ items: [(UUID, WKWebView)], selected: UUID?) {
+    /// `lent` : les comptes dont la vue est prêtée au coup d'œil ; ils ne sont ni retirés ni replacés ici (la vue est dans le panneau).
+    func sync(_ items: [(UUID, WKWebView)], selected: UUID?, lent: Set<UUID> = []) {
         let live = Set(items.map { ObjectIdentifier($0.1) })
         for sub in subviews where sub !== dim && sub !== tipView && sub !== veil && !live.contains(ObjectIdentifier(sub)) { sub.removeFromSuperview() }
-        for (id, wv) in items {
+        for (id, wv) in items where !lent.contains(id) {
             if wv.superview !== self { wv.frame = bounds; wv.autoresizingMask = [.width, .height]; addSubview(wv) }
             wv.isHidden = (id != selected)
         }
@@ -824,6 +836,17 @@ final class WebHostView: NSView {
             DispatchQueue.main.async { wv.window?.makeFirstResponder(wv) }
         }
         raiseOverlays()
+    }
+
+    /// Le coup d'œil rend la vue web d'un compte : elle reprend la taille de la carte ; le clavier ne lui revient que si la fenêtre principale est clé.
+    func restore(_ id: UUID, _ wv: WKWebView, selected: UUID?) {
+        wv.removeFromSuperview()
+        wv.frame = bounds
+        wv.autoresizingMask = [.width, .height]
+        wv.isHidden = (id != selected)
+        addSubview(wv)
+        raiseOverlays()
+        if id == selected, let w = window, w.isKeyWindow { w.makeFirstResponder(wv) }
     }
 }
 

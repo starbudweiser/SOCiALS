@@ -21,7 +21,7 @@ enum Prefs {
             "notificationsEnabled": true, "notifSound": true, "notifPreview": true, "allowMedia": true,
             "sidebarHidden": false, "dnd": false,
             "feedDuration": 10, "feedDailyLimit": 20, "feedOffDays": "", "feedTipShown": false,
-            "startView": "people", "sidebarView": "people", "peopleExitOnRead": true, "peopleRecentDays": 7, "peopleIntroShown": false,
+            "menuIcon": "faces", "glanceHotkey": "49,2304", "startView": "people", "sidebarView": "people", "peopleExitOnRead": true, "peopleRecentDays": 7, "peopleIntroShown": false,
         ])
     }
 }
@@ -141,7 +141,7 @@ final class AppModel: ObservableObject {
         // vue Personnes au lancement : aucun compte choisi (la zone de contenu montre G6 ou G7) ; en démonstration, celui de la maquette
         selectedID = sidebarView == .people && !(DemoMode.enabled && saved != nil) ? nil : (saved ?? ordered.first?.id)
         PeopleStore.shared.load()
-        if DemoMode.enabled { DemoMode.decorate(self); if let st = DemoMode.peopleState { PeopleStore.shared.loadDemo(st); DemoMode.pickPerson(self, st) } else if let st = DemoMode.calmState { PeopleStore.shared.loadDemoCalm(st) } }
+        if DemoMode.enabled { DemoMode.decorate(self); if let st = DemoMode.peopleState { PeopleStore.shared.loadDemo(st); DemoMode.pickPerson(self, st) } else if let st = DemoMode.calmState { PeopleStore.shared.loadDemoCalm(st) } else if let st = DemoMode.glanceState { PeopleStore.shared.loadDemoGlance(st) } }
         selected?.wake()
         if !DemoMode.enabled {
             // les services qui notifient se lancent un par un, sans écraser le démarrage
@@ -309,14 +309,15 @@ final class AppModel: ObservableObject {
         let keep = defaults.bool(forKey: "keepAwake")
         for s in sessions.values where s.isLoaded {
             if s.id == selectedID, mainWindowVisible, NSApp.isActive { s.lastActive = Date(); continue }
+            if Glance.shared.lent.contains(s.id) { s.lastActive = Date(); continue }          // prêtée au coup d'œil : ne s'endort jamais
             if keep, s.account.wantsNotifications, s.account.notifications { continue }
             if Date().timeIntervalSince(s.lastActive) > limit { s.hibernate() }
         }
     }
 
     func hibernateIdle() {
-        for s in sessions.values where s.isLoaded && s.id != selectedID { s.hibernate() }
-        if !mainWindowVisible { selected?.hibernate() }
+        for s in sessions.values where s.isLoaded && s.id != selectedID && !Glance.shared.lent.contains(s.id) { s.hibernate() }
+        if !mainWindowVisible, let s = selected, !Glance.shared.lent.contains(s.id) { s.hibernate() }
     }
 
     func toggleSidebar() { withAnimation(M.spring) { sidebarHidden.toggle() } }

@@ -19,13 +19,14 @@ enum FeedFormat {
 final class FeedAnchors {
     static let shared = FeedAnchors()
     /// `person` : la capsule de la personne (bulle « La même personne ? ») ; `later` : le segment « Plus tard » (bulle « Me le rappeler »).
-    var identity = CGRect.zero, capsule = CGRect.zero, fil = CGRect.zero, person = CGRect.zero, later = CGRect.zero, goto = CGRect.zero
-    enum Kind { case identity, capsule, fil, person, later, goto }
+    var identity = CGRect.zero, capsule = CGRect.zero, fil = CGRect.zero, person = CGRect.zero, later = CGRect.zero, goto = CGRect.zero, glanceLater = CGRect.zero
+    /// `glanceLater` : le bouton « Plus tard » du coup d'œil (repère du panneau, pas de la fenêtre principale).
+    enum Kind { case identity, capsule, fil, person, later, goto, glanceLater }
     func set(_ k: Kind, _ r: CGRect) {
-        switch k { case .identity: identity = r; case .capsule: capsule = r; case .fil: fil = r; case .person: person = r; case .later: later = r; case .goto: goto = r }
+        switch k { case .identity: identity = r; case .capsule: capsule = r; case .fil: fil = r; case .person: person = r; case .later: later = r; case .goto: goto = r; case .glanceLater: glanceLater = r }
     }
     func rect(_ k: Kind) -> CGRect {
-        switch k { case .identity: return identity; case .capsule: return capsule; case .fil: return fil; case .person: return person; case .later: return later; case .goto: return goto }
+        switch k { case .identity: return identity; case .capsule: return capsule; case .fil: return fil; case .person: return person; case .later: return later; case .goto: return goto; case .glanceLater: return glanceLater }
     }
 }
 
@@ -78,6 +79,9 @@ final class FeedBubbles: ObservableObject {
     /// « Choisir une date… » du menu d'une personne : la bulle « Me le rappeler » s'ouvre directement sur le calendrier.
     var laterCalendar = false
     private var panel: NSPanel?
+    /// La fenêtre mère et le repère de la bulle : la fenêtre principale et la barre d'outils, ou le coup d'œil et son bouton « Plus tard ».
+    private var hostWindow: NSWindow?
+    private var hostTarget: FeedAnchors.Kind?
     private var monitor: Any?
     private var observers: [NSObjectProtocol] = []
     private var closeWork: DispatchWorkItem?
@@ -88,24 +92,26 @@ final class FeedBubbles: ObservableObject {
     /// Les fenêtres filles à inclure dans une capture de la fenêtre principale (essais).
     var childPanel: NSWindow? { panel }
 
-    func show(_ k: FeedBubbleKind, attempt: Int = 0) {
+    /// `parent` et `target` : la bulle d'une autre fenêtre (le bouton « Plus tard » du coup d'œil), 8 px sous le bouton.
+    func show(_ k: FeedBubbleKind, in parent: NSWindow? = nil, target: FeedAnchors.Kind? = nil, attempt: Int = 0) {
         // la fenêtre s'ouvre (menu « Ouvrir le fil… » depuis la barre de menus) ou la barre d'outils n'est pas encore mise en page : on réessaie
-        guard let w = Presence.shared.mainWindow, w.isVisible, !w.isMiniaturized else {
-            if attempt < 12 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.show(k, attempt: attempt + 1) } }
+        guard let w = parent ?? Presence.shared.mainWindow, w.isVisible, !w.isMiniaturized else {
+            if attempt < 12 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.show(k, in: parent, target: target, attempt: attempt + 1) } }
             return
         }
         let anchors = FeedAnchors.shared
-        let anchor = anchors.rect(k.target)
+        let anchor = anchors.rect(target ?? k.target)
         guard anchor.width > 1 else {
-            if attempt < 12 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.show(k, attempt: attempt + 1) } }
+            if attempt < 12 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.show(k, in: parent, target: target, attempt: attempt + 1) } }
             return
         }
         dismiss(animated: false)
+        hostWindow = parent; hostTarget = target
         let host = BubbleHost(rootView: FeedBubbleView(kind: k))
         let size = host.fittingSize
         let wf = w.frame
         let x = min(max(anchor.midX - size.width / 2, M.gap), wf.width - size.width - M.gap)
-        let origin = NSPoint(x: wf.minX + x, y: wf.maxY - topY - size.height)
+        let origin = NSPoint(x: wf.minX + x, y: wf.maxY - (parent == nil ? topY : anchor.maxY + 8) - size.height)
         let p = BubblePanel(contentRect: NSRect(origin: origin, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         p.isOpaque = false
         p.backgroundColor = .clear
@@ -116,6 +122,7 @@ final class FeedBubbles: ObservableObject {
         p.ignoresMouseEvents = !k.modal
         p.contentView = host
         host.frame = NSRect(origin: .zero, size: size)
+        if parent != nil { p.level = w.level; p.collectionBehavior = w.collectionBehavior }
         w.addChildWindow(p, ordered: .above)
         p.orderFront(nil)
         panel = p
@@ -132,11 +139,11 @@ final class FeedBubbles: ObservableObject {
 
     /// Le contenu a changé de taille (le calendrier de « Me le rappeler ») : la bulle suit, haut fixe, centrée sur son repère.
     func refit() {
-        guard let p = panel, let w = Presence.shared.mainWindow, let k = kind, let host = p.contentView else { return }
+        guard let p = panel, let w = hostWindow ?? Presence.shared.mainWindow, let k = kind, let host = p.contentView else { return }
         let size = host.fittingSize
-        let anchor = FeedAnchors.shared.rect(k.target), wf = w.frame
+        let anchor = FeedAnchors.shared.rect(hostTarget ?? k.target), wf = w.frame
         let x = min(max(anchor.midX - size.width / 2, M.gap), wf.width - size.width - M.gap)
-        p.setFrame(NSRect(x: wf.minX + x, y: wf.maxY - topY - size.height, width: size.width, height: size.height), display: true)
+        p.setFrame(NSRect(x: wf.minX + x, y: wf.maxY - (hostWindow == nil ? topY : anchor.maxY + 8) - size.height, width: size.width, height: size.height), display: true)
     }
 
     /// Essais : rejoue un clic de souris (repère de la fenêtre principale depuis son coin haut gauche, ou de la bulle) ou la touche Échap,
@@ -169,6 +176,7 @@ final class FeedBubbles: ObservableObject {
         observers.forEach { NotificationCenter.default.removeObserver($0); NSWorkspace.shared.notificationCenter.removeObserver($0) }
         observers = []
         kind = nil
+        hostWindow = nil; hostTarget = nil
         guard let p = panel else { return }
         panel = nil
         p.parent?.removeChildWindow(p)
@@ -208,8 +216,8 @@ final class FeedBubbles: ObservableObject {
         if e.window === p { return e }
         // un clic sur le segment « Fil » (ou « Plus tard ») alors que sa bulle est ouverte la referme (il ne la rouvre pas)
         var onToggle = false
-        if let w = e.window, w === Presence.shared.mainWindow, k.target == .fil || k.target == .later {
-            onToggle = FeedAnchors.shared.rect(k.target).contains(CGPoint(x: e.locationInWindow.x, y: w.frame.height - e.locationInWindow.y))
+        if let w = e.window, w === (hostWindow ?? Presence.shared.mainWindow), k.target == .fil || k.target == .later {
+            onToggle = FeedAnchors.shared.rect(hostTarget ?? k.target).contains(CGPoint(x: e.locationInWindow.x, y: w.frame.height - e.locationInWindow.y))
         }
         dismiss()
         return onToggle ? nil : e

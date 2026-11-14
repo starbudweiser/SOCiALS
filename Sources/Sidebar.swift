@@ -298,9 +298,12 @@ struct PersonRow: View {
     @ObservedObject var model: AppModel
     let person: Person
     let big: Bool
+    /// Le coup d'œil : la personne affichée dans son panneau, et le clic qui la choisit (sans toucher à la fenêtre principale).
+    var pickedID: UUID? = nil
+    var onPick: ((Person) -> Void)? = nil
     @State private var hover = false
 
-    private var selected: Bool { model.currentPersonID == person.id }
+    private var selected: Bool { onPick != nil ? pickedID == person.id : model.currentPersonID == person.id }
 
     private var timeText: String {
         person.state == .later ? PeopleFormat.cap(PeopleFormat.when(person.shownDate)) : PeopleFormat.stamp(person.state == .held || person.state == .digest ? person.lastDate : person.shownDate)
@@ -360,8 +363,8 @@ struct PersonRow: View {
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(selected ? Theme.fill2 : hover ? Theme.fill : .clear))
         .contentShape(Rectangle())
         .onHover { hover = $0 }
-        .onTapGesture { PeopleStore.shared.open(person.id) }
-        .contextMenu { PersonMenu(person: person) }
+        .onTapGesture { if let onPick { onPick(person) } else { PeopleStore.shared.open(person.id) } }
+        .contextMenu { if onPick == nil { PersonMenu(person: person) } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(person.displayName + ", " + person.preview + (person.count > 0 ? ", \(L.unreadLine(person.count))" : ""))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)

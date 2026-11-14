@@ -128,6 +128,7 @@ struct SettingsView: View {
 private struct GeneralTab: View {
     @AppStorage("iconMode") private var iconMode = "menubar"
     @AppStorage("badgeStyle") private var badge = "count"
+    @AppStorage("menuIcon") private var menuIcon = "faces"
     @AppStorage("lang") private var lang = "auto"
     @AppStorage("autoUpdate") private var autoUpdate = true
     @AppStorage("startView") private var startView = "people"
@@ -143,17 +144,33 @@ private struct GeneralTab: View {
 
     var body: some View {
         VStack(spacing: 20) {
-            SGroup(title: L.t("set.presence"), footnote: L.t("set.pres.note")) {
+            SGroup(title: L.t("set.presence")) {
                 SRow {
                     Text(L.t("set.show")).font(.system(size: 13))
                     Spacer(minLength: 8)
                     CapsuleSegmented(options: [("menubar", L.t("set.pres.menubar")), ("dock", L.t("set.pres.dock")), ("both", L.t("set.pres.both"))], selection: $iconMode, width: 310)
                 }
+                if iconMode != "dock" {
+                    SDivider()
+                    SRow {
+                        LabelBlock(title: L.t("set.glance.icon"), subtitle: L.t("set.glance.icon.sub"))
+                        Spacer(minLength: 8)
+                        PopupPill(options: [("faces", L.t("set.glance.faces")), ("count", L.t("set.glance.count")), ("bubble", L.t("set.glance.bubble"))], selection: $menuIcon)
+                    }
+                }
                 SDivider()
                 SRow {
-                    LabelBlock(title: L.t("set.badge"), subtitle: L.t("set.badge.sub"))
+                    LabelBlock(title: L.t("set.glance.title"), subtitle: L.t("set.glance.sub"))
                     Spacer(minLength: 8)
-                    PopupPill(options: [("count", L.t("set.badge.count")), ("dot", L.t("set.badge.dot")), ("none", L.t("set.badge.none"))], selection: $badge)
+                    ShortcutField()
+                }
+                if iconMode != "menubar" {
+                    SDivider()
+                    SRow {
+                        LabelBlock(title: L.t("set.badge.dock"), subtitle: L.t("set.badge.sub"))
+                        Spacer(minLength: 8)
+                        PopupPill(options: [("count", L.t("set.badge.count")), ("dot", L.t("set.badge.dot")), ("none", L.t("set.badge.none"))], selection: $badge)
+                    }
                 }
                 SDivider()
                 SRow {

@@ -249,8 +249,9 @@ final class NotifierDelegate: NSObject, UNUserNotificationCenterDelegate {
                 Presence.shared.showMain()
                 AppModel.shared.openDigest(id)
             } else if let person, let id = UUID(uuidString: person) {
-                Presence.shared.showMain()
-                PeopleStore.shared.open(id)
+                // fenêtre principale cachée : le coup d'œil s'ouvre sur la personne ; sinon la fenêtre s'ouvre sur elle
+                if AppModel.shared.mainWindowVisible { Presence.shared.showMain(); PeopleStore.shared.open(id) }
+                else { Glance.shared.open(person: id) }
             } else if let account, let id = UUID(uuidString: account) {
                 AppModel.shared.select(id)
                 Presence.shared.showMain()
@@ -481,7 +482,7 @@ final class ServiceSession: NSObject, ObservableObject, WKNavigationDelegate, WK
     }
 
     func hibernate() {
-        guard let wv = webView else { return }
+        guard let wv = webView, !Glance.shared.lent.contains(id) else { return }
         if let u = wv.url, u.scheme?.hasPrefix("http") == true {
             // la séance finit avec la veille : la messagerie est l'adresse gardée
             if let r = account.feedRule, account.feed != .open, r.isFeed(u) { account.lastURL = r.messages } else { account.lastURL = u.absoluteString }

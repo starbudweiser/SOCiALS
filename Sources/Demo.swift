@@ -37,6 +37,15 @@ enum DemoMode {
         if a.contains("--calm-notify") { return "digest" }
         return nil
     }
+    /// `--glance <état>` : le coup d'œil sur la liste fictive des maquettes O2 à O4 (open, calm, wide). `--glance-cycle N` l'ouvre puis le ferme N fois.
+    static var glanceState: String? {
+        let a = CommandLine.arguments
+        if let i = a.firstIndex(of: "--glance"), a.indices.contains(i + 1) { return a[i + 1] }
+        if a.contains("--glance-cycle") || a.contains("--capture-glance") || a.contains("--menu-icon-capture") { return "open" }
+        return nil
+    }
+    /// Les états du coup d'œil, de la vue Personnes et du calme posent tous la liste des comptes des maquettes de la vue Personnes.
+    static var peopleList: Bool { peopleState != nil || bridge || calmState != nil || glanceState != nil }
     /// Le mot cherché dans la palette ⌘K en démonstration (G5).
     static var quickQuery: String? { peopleState == "goto" ? "ma" : nil }
 
@@ -48,11 +57,11 @@ enum DemoMode {
 
     static func file() -> StoreFile {
         func a(_ k: String, _ l: String = "") -> Account { var x = Account(key: k, label: l); x.wantsNotifications = false; return x }
-        if peopleState != nil || bridge || calmState != nil {
+        if peopleList {
             // la liste des comptes des maquettes de la vue Personnes : W M I T S D G
             let list = bridge ? [a("wa"), a("ms")] : [a("wa"), a("ms"), a("ig"), a("tg"), a("sl"), a("dc"), a("gl")]
             let state = peopleState ?? ""
-            return StoreFile(accounts: list, selected: ["intro", "calm"].contains(state) || calmState != nil ? nil : list[0].id)
+            return StoreFile(accounts: list, selected: ["intro", "calm"].contains(state) || calmState != nil || glanceState != nil ? nil : list[0].id)
         }
         if let state = feedState {
             // liste des maquettes du fil : Instagram choisi ; en « balance », X est fermé et LinkedIn libre (maquette F6)
@@ -70,7 +79,7 @@ enum DemoMode {
 
     /// Non lus et veilles de la maquette : Threads et Discord dorment.
     @MainActor static func decorate(_ m: AppModel) {
-        if peopleState != nil || bridge || calmState != nil {
+        if peopleList {
             // vue Personnes : points rouges sur WhatsApp, Messenger et Slack (G1), aucun quand tout est calme (L1 : avant le résumé)
             let quiet = bridge || ["intro", "calm"].contains(peopleState ?? "") || ["before", "settings"].contains(calmState ?? "")
             for a in m.accounts { m.sessions[a.id]?.unread = quiet ? 0 : ["wa": 3, "ms": 1, "sl": 3][a.key] ?? 0; m.sessions[a.id]?.demoAwake = true }
@@ -93,6 +102,8 @@ enum DemoContent {
     static func html(for key: String) -> String? {
         guard DemoMode.enabled else { return nil }
         if DemoMode.bridge, key == "wa" { return bridge }
+        if DemoMode.glanceState != nil, key == "ms" { return glanceMessenger }
+        if DemoMode.glanceState != nil, key == "wa" { return glanceWide }
         if key == "ig" { return ["minute", "done", "run"].contains(DemoMode.feedState ?? "") || DemoMode.feedState == nil ? feed : chat }
         return chat
     }
@@ -114,6 +125,54 @@ enum DemoContent {
     setTimeout(function(){document.title='WhatsApp';},5200);        // le compteur du service revient à zéro : « lu »
     setTimeout(function(){var n=new Notification('Équipe Atlas',{body:'Sophie : la démo est prête'});n.addEventListener('click',function(){document.getElementById('s').textContent='écouteur click : Équipe Atlas';});},1700);
     </script>
+    """
+
+    /// Coup d'œil O2 : la page de Messenger (maquette), qui s'adapte à toute largeur.
+    private static let glanceMessenger = """
+    <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>
+    :root{--bg:#1c1c1f;--in:#2b2b30;--fill:rgba(255,255,255,.08);--t2:#98989f;--sep:rgba(255,255,255,.1);--tx:#f5f5f7}
+    @media (prefers-color-scheme: light){:root{--bg:#fff;--in:#efeff3;--fill:rgba(0,0,0,.05);--t2:#6e6e73;--sep:rgba(0,0,0,.1);--tx:#1d1d1f}}
+    *{box-sizing:border-box;margin:0;padding:0}html,body{height:100%}body{display:flex;flex-direction:column;background:var(--bg);color:var(--tx);font:13px -apple-system,sans-serif}
+    .h{height:56px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;box-shadow:0 .5px 0 var(--sep)}.av{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#4fc3ff,#2a7bf5);color:#fff;display:grid;place-items:center;font-weight:600;font-size:13px}
+    .h b{display:block;font-weight:600}.h small{color:var(--t2);font-size:11.5px}.ic{color:#0a7cff;font-size:20px}
+    .ms{flex:1;padding:14px 14px 10px;display:flex;flex-direction:column;justify-content:flex-end;gap:5px}
+    .b{max-width:72%;padding:8px 12px;border-radius:18px;line-height:1.36}.i{background:var(--in);align-self:flex-start}.o{background:#0a7cff;color:#fff;align-self:flex-end}
+    .d{align-self:center;color:var(--t2);font-size:11px;margin:8px 0}
+    .c{height:54px;flex:none;display:flex;align-items:center;gap:12px;padding:0 12px}.c div{flex:1;height:36px;border-radius:18px;background:var(--fill);display:flex;align-items:center;padding:0 14px}
+    .c input{flex:1;background:none;border:0;outline:0;color:var(--tx);font:13px -apple-system,sans-serif}
+    </style>
+    <div class="h"><span class="ic">‹</span><div class="av">KB</div><div style="flex:1"><b>Karim Benali</b><small>Actif il y a 5 min</small></div><span class="ic">✆</span><span class="ic">▭</span></div>
+    <div class="ms"><div class="b o">Merci pour mardi soir, c'était super.</div><div class="b i">Avec plaisir ! On remet ça vite.</div><div class="d">Aujourd'hui 17:44</div>
+    <div class="b i">Salut ! Léa t'a dit pour samedi ?</div><div class="b o">Oui, chez Fernand à 20 h 30.</div><div class="b i">Top. Tu passes à quelle heure ? Je peux te prendre en voiture.</div></div>
+    <div class="c"><span class="ic">⊕</span><span class="ic">▣</span><div><input value="Vers 20 h, merci !" id="t"></div><span class="ic">✎</span></div>
+    <script>document.getElementById('t').focus();</script>
+    """
+
+    /// Coup d'œil O4 : la page de WhatsApp (maquette), deux colonnes, d'au moins 760 px de large (elle déborde à 440 px).
+    private static let glanceWide = """
+    <!doctype html><meta charset="utf-8"><style>
+    :root{--bg:#161618;--pane:#1c1c1f;--in:#2b2b30;--out:#144d37;--fill:rgba(255,255,255,.08);--t2:#98989f;--sep:rgba(255,255,255,.1);--tx:#f5f5f7;--hl:#2a2a2e}
+    @media (prefers-color-scheme: light){:root{--bg:#efeae2;--pane:#fff;--in:#fff;--out:#d9fdd3;--fill:rgba(0,0,0,.05);--t2:#6e6e73;--sep:rgba(0,0,0,.1);--tx:#111b21;--hl:#f0f2f5}}
+    *{box-sizing:border-box;margin:0;padding:0}html,body{height:100%}body{display:flex;min-width:792px;background:var(--bg);color:var(--tx);font:13px -apple-system,sans-serif}
+    .cl{width:330px;flex:none;border-right:.5px solid var(--sep);background:var(--pane);display:flex;flex-direction:column}
+    .cl h4{padding:16px 16px 10px;font-size:19px;font-weight:700}.cs{margin:0 14px 10px;height:34px;border-radius:17px;background:var(--fill);color:var(--t2);display:flex;align-items:center;padding:0 14px}
+    .ch{display:flex;gap:6px;padding:0 14px 8px}.ch span{height:26px;padding:0 11px;border-radius:13px;background:var(--fill);font-size:12px;color:var(--t2);display:inline-flex;align-items:center}.ch .on{background:rgba(33,192,99,.18);color:#21c063;font-weight:600}
+    .ci{display:flex;gap:12px;padding:10px 16px;align-items:center;height:66px}.ci.on{background:var(--hl)}.av{width:44px;height:44px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:600;color:#fff;font-size:14px}
+    .t{flex:1;min-width:0}.t b{font-weight:500;display:block}.t span{display:block;color:var(--t2);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    em{font-style:normal;font-size:11px;color:var(--t2);align-self:flex-start;margin-top:8px}.u{background:#21c063;color:#fff;font-weight:700;font-size:11px;min-width:20px;height:20px;border-radius:10px;display:grid;place-items:center;margin-left:-30px;margin-top:26px}
+    .cv{flex:1;min-width:0;display:flex;flex-direction:column}.h{height:68px;display:flex;align-items:center;gap:12px;padding:0 14px;border-bottom:.5px solid var(--sep);background:var(--pane)}.h small{display:block;color:var(--t2);font-size:12px}
+    .ms{flex:1;padding:18px 7%;display:flex;flex-direction:column;gap:7px;justify-content:flex-end}.m{max-width:70%;padding:8px 12px;border-radius:12px;background:var(--in);line-height:1.36}.m.o{align-self:flex-end;background:var(--out);border-bottom-right-radius:6px}.m small{display:block;color:var(--t2);font-size:10.5px;margin-top:3px}
+    .c{height:62px;display:flex;align-items:center;padding:0 14px;background:var(--pane);gap:12px}.c div{flex:1;height:38px;border-radius:19px;background:var(--fill);display:flex;align-items:center;padding:0 16px;color:var(--t2)}
+    </style>
+    <div class="cl"><h4>Discussions</h4><div class="cs">Rechercher</div><div class="ch"><span class="on">Toutes</span><span>Non lues</span><span>Favoris</span><span>Groupes</span></div>
+    <div class="ci on"><div class="av" style="background:linear-gradient(135deg,#ff7a8a,#f2547d)">LM</div><div class="t"><b>Léa Martin</b><span>J'ai réservé chez Fernand, 20 h 30.</span></div><em>18:04</em><div class="u">2</div></div>
+    <div class="ci"><div class="av" style="background:linear-gradient(135deg,#ffb36b,#ff7a45)">M</div><div class="t"><b>Maman</b><span>Bisous, à dimanche</span></div><em>16:40</em></div>
+    <div class="ci"><div class="av" style="background:linear-gradient(135deg,#ffc15e,#ff8a3d)">TG</div><div class="t"><b>Thomas Girard</b><span>Vous : Merci pour hier !</span></div><em>Hier</em></div>
+    <div class="ci"><div class="av" style="background:linear-gradient(135deg,#3ddc97,#10a068)">CV</div><div class="t"><b>Club vélo Lyon</b><span>Paul : sortie dimanche 8 h</span></div><em>Hier</em></div>
+    <div class="ci"><div class="av" style="background:linear-gradient(135deg,#d58cff,#a05ae8)">CR</div><div class="t"><b>Camille Roux</b><span>Photo</span></div><em>Mer.</em></div></div>
+    <div class="cv"><div class="h"><div class="av" style="background:linear-gradient(135deg,#ff7a8a,#f2547d);width:40px;height:40px">LM</div><div><b style="font-weight:500">Léa Martin</b><small>vu aujourd'hui à 18:04</small></div></div>
+    <div class="ms"><div class="m">Coucou ! Tu es toujours partant pour samedi soir ?<small>17:58</small></div><div class="m o">Carrément. On se retrouve où ?<small>18:01</small></div><div class="m">J'ai réservé chez Fernand, 20 h 30.</div><div class="m">Karim vient aussi, il te demande l'heure sur Messenger.<small>18:04</small></div></div>
+    <div class="c">+<div>Entrez un message</div></div></div>
     """
 
     private static let chat = """

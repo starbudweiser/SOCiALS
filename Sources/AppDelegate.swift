@@ -53,9 +53,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         scheduleFeedDemo()
         scheduleCalm()
         schedulePeopleDemo()
+        scheduleGlanceDemo()
+        if !silent { HotKeyCenter.shared.apply() }             // le raccourci global du coup d'œil (jamais pendant un essai silencieux)
         let wantsCapture = arg("--capture") != nil || arg("--capture-settings") != nil || arg("--capture-about") != nil || arg("--hittest") != nil
+            || arg("--capture-glance") != nil || arg("--menu-icon-capture") != nil
         if wantsCapture { runCaptures() }
         else if !silent && !launchedAsLoginItem { openMainWindow() }
+    }
+
+    /// Essais du coup d'œil (avec `SOCIALS_DEMO=1`) : `--glance open|calm|wide` l'ouvre sur la liste fictive des maquettes O2 à O4 (sans activer l'appli),
+    /// `--glance-act nom@secondes,…` rejoue des gestes, `--glance-cycle N` l'ouvre et le ferme N fois, `--glance-hit "x,y;x,y"` dit quelle vue reçoit le clic.
+    private func scheduleGlanceDemo() {
+        guard DemoMode.enabled, let st = DemoMode.glanceState, arg("--menu-icon-capture") == nil else { return }
+        let g = Glance.shared
+        if let n = arg("--glance-cycle").flatMap({ Int($0) }) {
+            openMainWindow()
+            if let ms = AppModel.shared.accounts.first(where: { $0.key == "ms" }) { AppModel.shared.select(ms.id) }          // la page se charge avant le premier tour
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { g.demoCycle(n) { NSApp.terminate(nil) } }
+            return
+        }
+        // la fenêtre principale (cachée derrière) montre Messenger : sa plaque « Ouvert dans le coup d'œil » se voit avec `--capture`
+        if arg("--capture") != nil, let ms = AppModel.shared.accounts.first(where: { $0.key == "ms" }) { openMainWindow(); AppModel.shared.select(ms.id) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { g.demoOpen(st) }
+        for act in (arg("--glance-act") ?? "").split(separator: ",") {
+            let p = act.split(separator: "@"), t = p.count == 2 ? Double(p[1]) ?? 1 : 1
+            DispatchQueue.main.asyncAfter(deadline: .now() + t) { g.demoAct(String(p[0])) }
+        }
+        if let spec = arg("--glance-hit") { DispatchQueue.main.asyncAfter(deadline: .now() + (Double(arg("--wait") ?? "") ?? 3.5)) { g.printHit(spec); if !self.args.contains("--glance-act") { NSApp.terminate(nil) } } }
     }
 
     /// Essais du fil d'actualité (avec `SOCIALS_DEMO=1`) : `--feed <état>` pose un écran, `--feed-act nom@secondes,…` rejoue des clics.
@@ -144,6 +168,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         case "mode_now": CalmCenter.shared.setMode(.now)
         case "mode_moments": CalmCenter.shared.setMode(.moments)
         case "open_digest": if let d = store.liveDigest { m.openDigest(d.id) }
+        // le coup d'œil : l'icône de la barre de menus (avec `--status`) et l'enregistrement du raccourci global (sans le déclencher)
+        case "icon":
+            let b = Presence.shared.statusButton
+            print("icône : image \(b?.image.map { "\(Int($0.size.width))×\(Int($0.size.height)) pt, \($0.representations.first.map { "\($0.pixelsWide)×\($0.pixelsHigh) px" } ?? "?"), modèle \($0.isTemplate)" } ?? "aucune"), titre « \(b?.attributedTitle.string ?? "") », info-bulle « \(b?.toolTip ?? "") »")
+        case "hotkey":
+            let c = Chord.stored
+            print("raccourci : \(c.map { $0.symbols.joined(separator: " ") } ?? "aucun") → enregistrement \(c.map { HotKeyCenter.shared.set($0, persist: false) } ?? false), deuxième appel identique \(c.map { HotKeyCenter.shared.set($0, persist: false) } ?? false)")
         case "missed": store.simulateMissed()            // un moment manqué : livré au « lancement suivant », avec son heure réelle
         case "roundtrip": store.roundTrip()
         case "focus": print(FocusWatcher.shared.probe())
@@ -172,6 +203,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             }
         }
         print(store.dump())
+        fflush(stdout)
     }
 
     /// Au démarrage de la session, l'appli reste dans la barre de menus sans ouvrir de fenêtre.
@@ -305,7 +337,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     // MARK: essais sans fenêtre au premier plan
 
-    private func runCaptures() {
+    @MainActor private func runCaptures() {
+        if let dir = arg("--menu-icon-capture") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { Presence.writeIconSheets(to: dir); NSApp.terminate(nil) }
+            return
+        }
         if arg("--capture") != nil || arg("--hittest") != nil { openMainWindow() }
         if args.contains("--add") { AppModel.shared.showAdd = true }
         if arg("--capture-settings") != nil { showSettings(tab: Int(arg("--tab") ?? "0") ?? 0) }
@@ -313,10 +349,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             if let spec = arg("--hittest") { printHit(spec) }
             snapshot(arg("--capture").flatMap { _ in mainWindow }, to: arg("--capture")) { [self] in
                 snapshot(arg("--capture-settings").flatMap { _ in settingsWindow }, to: arg("--capture-settings")) { [self] in
-                    if let p = arg("--capture-about") {
-                        let w = About.makeWindow(); w.orderBack(nil)
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.snapshot(w, to: p) { NSApp.terminate(nil) } }
-                    } else { NSApp.terminate(nil) }
+                    let glancePath = arg("--capture-glance")
+                    func glance(_ then: @escaping () -> Void) {
+                        if let g = glancePath { MainActor.assumeIsolated { Glance.shared.capture(to: g, then: then) } } else { then() }
+                    }
+                    glance {
+                        if let p = arg("--capture-about") {
+                            let w = About.makeWindow(); w.orderBack(nil)
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.snapshot(w, to: p) { NSApp.terminate(nil) } }
+                        } else { NSApp.terminate(nil) }
+                    }
                 }
             }
         }

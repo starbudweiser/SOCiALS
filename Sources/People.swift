@@ -555,20 +555,29 @@ final class PeopleStore: ObservableObject {
 
     /// Ouvrir une personne : le compte du dernier message (ou celui demandé) s'ouvre, puis le clic de sa dernière notification est rejoué.
     /// Sans objet à rejouer (veille, rechargement), le service s'ouvre simplement. Ouvrir ne retire pas la personne de « Vous attendent ».
-    func open(_ id: UUID, account: UUID? = nil, suggest: Bool = true) {
-        guard let p = person(id) else { return }
+    /// Le compte qui s'ouvre pour une personne : celui demandé, sinon celui du dernier message, sinon le premier encore présent.
+    func targetAccount(for p: Person, account: UUID? = nil) -> UUID? {
         let m = AppModel.shared
         let alive = p.accountIDs.filter { a in m.accounts.contains { $0.id == a } }
-        guard let target = [account, p.lastAccount].compactMap({ $0 }).first(where: { alive.contains($0) }) ?? alive.first else { return }
-        m.select(target, launch: true)
-        m.currentPersonID = id
+        return [account, p.lastAccount].compactMap({ $0 }).first(where: { alive.contains($0) }) ?? alive.first
+    }
+
+    /// `glance` : le coup d'œil affiche la conversation dans sa propre vue (prêtée) ; la sélection de la fenêtre principale ne change pas.
+    func open(_ id: UUID, account: UUID? = nil, suggest: Bool = true, glance: Bool = false) {
+        guard let p = person(id) else { return }
+        let m = AppModel.shared
+        guard let target = targetAccount(for: p, account: account) else { return }
+        if !glance {
+            m.select(target, launch: true)
+            m.currentPersonID = id
+        }
         if let i = index(id), people[i].state == .held || people[i].state == .digest {
             people[i].state = .waiting; people[i].digestID = nil; changed()          // elle quitte le résumé
         }
         if let ident = p.identities.filter({ $0.accountID == target }).max(by: { $0.last < $1.last }) {
             m.sessions[target]?.replayClick(noteID: ident.noteID, link: ident.link)
         }
-        if suggest, account == nil, let q = suggestion(for: id) {
+        if suggest, !glance, account == nil, let q = suggestion(for: id) {
             // une autre identité au nom proche : « La même personne ? » (bulle sous la capsule de la personne)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { FeedBubbles.shared.show(.merge(id, q.0.id)) }
         }
@@ -849,6 +858,57 @@ final class PeopleStore: ObservableObject {
         // deux personnes masquées (Réglages › Personnes, G8)
         people += [person([ident("ig", "Hugo Perrin", 0, "", at(10, 0, day: -2))], tone: 2, .hidden), person([ident("wa", "Inès Caron", 0, "", at(11, 0, day: -3))], tone: 5, .hidden)]
         if state == "goto" { people.append(person([ident("wa", "Maman", 0, "Bisous, à dimanche", at(20, 0, day: -1))], tone: 7, .recent, date: at(20, 0, day: -1))) }
+    }
+
+    /// La liste fictive des maquettes O2 à O4 du coup d'œil, à l'heure de la maquette : vendredi 13 novembre 2026, 18:24 (17:10 pour `calm`, avant le résumé de 18 h).
+    /// `open` et `wide` : Karim, Léa et l'équipe attendent, le résumé de 18 h est livré ; `calm` : personne n'attend, trois personnes gardées pour 18 h.
+    func loadDemoGlance(_ state: String) {
+        guard DemoMode.enabled else { return }
+        let cal = Calendar.current
+        var c = DateComponents(); c.year = 2026; c.month = 11; c.day = 13; c.hour = state == "calm" ? 17 : 18; c.minute = state == "calm" ? 10 : 24
+        let now = cal.date(from: c) ?? Date()
+        PeopleClock.base = now
+        func at(_ h: Int, _ m: Int) -> Date { cal.date(bySettingHour: h, minute: m, second: 0, of: cal.startOfDay(for: now)) ?? now }
+        let acc = AppModel.shared.accounts
+        func person(_ key: String, _ name: String, tone: Int, state st: Person.State = .waiting, count: Int = 0, last: Date, preview: String = "",
+                    date: Date? = nil, close: Bool = false) -> Person {
+            var i = Identity(accountID: acc.first { $0.key == key }?.id ?? UUID(), name: name)
+            i.count = count; i.preview = preview; i.last = last
+            var p = Person(identities: [i]); p.tone = tone; p.state = st; p.date = date; p.close = close
+            return p
+        }
+        PeoplePrefs.demoIntroShown = true
+        declined = []; digest = nil; heldAccounts = []; calmLog = []
+        CalmPrefs.mode = .moments
+        let karim = person("ms", "Karim Benali", tone: 1, count: 1, last: at(17, 52), preview: "Tu passes à quelle heure ?")
+        let lea = person("wa", "Léa Martin", tone: 0, count: 2, last: at(17, 41), preview: "J'ai réservé chez Fernand.")
+        let atlas = person("sl", "Équipe Atlas", tone: 3, count: 3, last: at(17, 30), preview: "Sophie : la démo passe à jeudi")
+        let jd = person("dc", "Julien Dubois", tone: 2, state: .held, count: 1, last: at(15, 47), preview: "Le devis est en pièce jointe")
+        let cv = person("tg", "Club vélo Lyon", tone: 4, state: .held, count: 2, last: at(14, 2), preview: "Paul : sortie de dimanche annulée")
+        let pa = person("tg", "Paul Aubert", tone: 6, state: .held, count: 2, last: at(14, 20), preview: "On se retrouve au club ?")
+        if state == "calm" {
+            people = [person("wa", "Maman", tone: 7, state: .recent, last: at(16, 38), date: at(16, 38), close: true),
+                      person("wa", "Léa Martin", tone: 0, state: .recent, last: at(16, 20), date: at(16, 20)),
+                      person("sl", "Équipe Atlas", tone: 3, state: .recent, last: at(15, 5), date: at(15, 5)), jd, cv, pa]
+        } else {
+            // le résumé de 18 h : six personnes, neuf messages, non rangé
+            var members: [Person] = [jd, cv, pa,
+                                     person("ig", "Inès Bernard", tone: 5, count: 2, last: at(17, 10), preview: "A réagi à votre story"),
+                                     person("tg", "Marc Roux", tone: 4, count: 1, last: at(16, 40), preview: "T'envoie le lien"),
+                                     person("dc", "Nina Costa", tone: 6, count: 1, last: at(16, 5), preview: "Merci !")]
+            let d = Digest(id: UUID(), kind: .moment, moment: at(18, 0), deliveredAt: at(18, 0), entries: [])
+            var entries: [DigestEntry] = []
+            for i in members.indices {
+                members[i].state = .digest; members[i].digestID = d.id
+                entries.append(DigestEntry(personID: members[i].id, accountID: nil, count: members[i].count, last: members[i].lastDate, preview: members[i].preview,
+                                           text: members[i].preview, ai: false))
+            }
+            var d2 = d; d2.entries = entries
+            digest = d2
+            people = [karim, lea, atlas] + members
+        }
+        resetMoments()
+        changed()
     }
 
     /// `--people-ingest "Nom|clé|texte"` : simule une notification reçue par le compte de cette clé.

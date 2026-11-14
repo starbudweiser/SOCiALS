@@ -16,7 +16,8 @@
 - **Les gens d'abord** : la barre latérale montre des personnes plutôt que des services (qui vous attend, où, depuis quand), construites sur ce Mac à partir des notifications des pages ; un clic ouvre la conversation, « Plus tard » la fait revenir à l'heure dite, « Fait » la range. Rien ne quitte le Mac.
 - **Le calme** : deux façons de prévenir, « Tout de suite » ou « Par moments » (9 h, 13 h et 18 h par défaut, 6 moments au plus). Par moments, ce qui peut attendre attend : ni bannière, ni son, ni pastille ; à l'heure dite arrive un résumé (notification et ligne « Résumé de 13 h » de la barre latérale). Les proches (« Toujours me prévenir ») passent toujours, la sourdine ne sonne jamais, chaque service peut avoir sa règle (Tout de suite, Heures de travail, Par moments, Silencieux), et la concentration du Mac peut être suivie. Les résumés sont rédigés sur le Mac par Apple Intelligence (macOS 26 et plus, sans connexion), avec repli sans elle ; rien ne quitte le Mac.
 - Pastilles de non lus (lues dans le titre des pages), total dans la barre de menus et le Dock, notifications du système, « Ne pas déranger ».
-- Icône dans la barre de menus (silhouette en couleur + total des non lus) : fermer la fenêtre garde l'appli active.
+- **Le coup d'œil** : l'icône de la barre de menus montre les visages des trois dernières personnes qui vous attendent (ou leur nombre, ou la bulle seule : Réglages › Général) ; un clic, ou ⌥⌘Espace (modifiable) depuis n'importe quelle appli, ouvre un panneau où l'on répond dans la vraie page du service, sans quitter l'appli en cours et sans activer SOCiALS ; « Plus tard », « Fait », « Agrandir » (la personne s'ouvre dans la fenêtre). Clic droit : le menu. Un clic sur une bannière, fenêtre cachée, ouvre le coup d'œil sur la personne.
+- Icône dans la barre de menus (silhouette en couleur + visages) : fermer la fenêtre garde l'appli active.
 - Téléchargements, caméra et micro pour les appels, fenêtres de connexion (Google, Microsoft, Facebook…), zoom, ⌘K, ⌘1…⌘9.
 - Interface en français, anglais, espagnol et italien selon la langue du Mac ; mise à jour automatique depuis les releases GitHub.
 
@@ -54,6 +55,11 @@ SOCIALS_DEMO=1 SOCIALS_DATA_DIR=/tmp/socials-test "SOCiALS DEV.app/Contents/MacO
   #   --calm-ai : disponibilité d'Apple Intelligence et phrases rédigées à partir de messages de la maquette
   #   --fast-moments : une heure passe en une seconde (un moment livre son résumé) ; --focus-on : une concentration active, suivie
   #   --people-act …,deliver,tidy,missed,focus_off,mode_now,mode_moments,open_digest,close_<nom>,mute_<nom>,normal_<nom>,rule_<clé>_<règle>,ingest:Nom|clé|texte,roundtrip,focus,dump
+  # --glance open|calm|wide : le coup d'œil sur la liste fictive des maquettes O2, O3, O4 (sans activer l'appli, derrière les autres fenêtres) ; vendredi 13 nov. 18:24 (17:10 pour calm)
+  #   --capture-glance sortie.png : image du panneau seul (et de sa bulle « Plus tard »)      --glance-cycle N : l'ouvre et le ferme N fois (la page, sa taille et son historique doivent revenir intacts)
+  #   --glance-act click_X_Y|later|later1h|done|pick_<nom>|expand|calm|digest|dump|quit[@secondes],… : rejoue des gestes (repère du panneau, depuis son coin haut gauche)
+  #   --glance-hit "x,y;x,y" : quelle vue du panneau reçoit le clic      --menu-icon-capture dossier : les cinq états de l'icône (O1), en clair et en sombre
+  #   --status avec --people-act icon|hotkey|menu : l'icône réelle de la barre de menus, l'enregistrement du raccourci global, le menu (clic droit)
   # --hittest "x,y;x,y" : quelle vue reçoit le clic à ces points (depuis le coin haut gauche de la fenêtre)
 "SOCiALS DEV.app/Contents/MacOS/SOCiALS" --icon-test icone.png  # icône de la barre de menus
 "SOCiALS DEV.app/Contents/MacOS/SOCiALS" --check-feed            # quels chemins comptent comme fil (Instagram, Facebook, X, LinkedIn)
