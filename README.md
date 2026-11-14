@@ -27,7 +27,7 @@
 ## Design
 
 Interface « Design Apple Stephan » (section du design system Socle) : panneau de verre flottant, capsules flottantes, contenu du service dans une carte arrondie, SF Pro, clair et sombre.
-Les maquettes validées sont dans `maquettes/index.html` ; le PDF d'archive est `docs/SOCiALS_Design_Apple_Stephan.pdf`.
+Les maquettes validées sont dans `maquettes/index.html` ; le PDF d'archive est `Documentation/Études de développement/SOCiALS_Design_Apple_Stephan.pdf` (avec les PDF de la refonte).
 
 ## Développement
 
