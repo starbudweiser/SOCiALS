@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var serviceMenu = NSMenu()
     private var sidebarItem: NSMenuItem?
     private var curtainItem: NSMenuItem?
+    private var columnsItem: NSMenuItem?
     private let args = CommandLine.arguments
     private var lightsBag = Set<AnyCancellable>()
 
@@ -58,10 +59,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         schedulePeopleDemo()
         scheduleGlanceDemo()
         scheduleLockDemo()
+        scheduleColumnsDemo()
         if !silent { HotKeyCenter.shared.apply() }             // les raccourcis globaux, coup d'œil et rideau (jamais pendant un essai silencieux)
         let wantsCapture = arg("--capture") != nil || arg("--capture-settings") != nil || arg("--capture-about") != nil || arg("--hittest") != nil
             || arg("--capture-glance") != nil || arg("--menu-icon-capture") != nil
         if wantsCapture { runCaptures() }
+        else if silent, DemoMode.enabled, arg("--columns-act") != nil || args.contains("--dump-menus") { openMainWindow() }          // essais du côte à côte : la fenêtre, derrière les autres
         else if !silent && !launchedAsLoginItem { openMainWindow() }
     }
 
@@ -109,6 +112,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         // quelle vue reçoit le clic dans le panneau du coup d'œil (plaque réduite, panneau du rideau)
         if let spec = arg("--glance-hit"), st == "glance" || cs == "glance" {
             DispatchQueue.main.asyncAfter(deadline: .now() + (Double(arg("--wait") ?? "") ?? 3.5)) { Glance.shared.printHit(spec); if !self.args.contains("--lock-act") { NSApp.terminate(nil) } }
+        }
+    }
+
+    /// Essais du côte à côte (avec `SOCIALS_DEMO=1`) : `--columns four|drop|insert|passing|narrow|locked|curtain|glance` pose un écran de D1 à D5 (avec `--size`),
+    /// `--columns-act enter,add:tg@1,move:tg@0,remove:ig,person:Julien,keep,key:5,done,esc,max:3,save:Test,apply:Test,scroll:-200,glance:ms,relaunch,exit`
+    /// joue une suite d'actions (1,3 s entre deux) et écrit l'état après chacune, `--dump-menus` écrit les trois menus de D7.
+    private func scheduleColumnsDemo() {
+        guard DemoMode.enabled, let st = DemoMode.columnsState else { return }
+        let m = AppModel.shared, c = ColumnsCenter.shared
+        func id(_ k: String) -> UUID? { m.accounts.first { $0.key == k }?.id }
+        // le glisser des maquettes D2 et D3 : la zone de dépôt est posée sans souris (le minuteur qui la cacherait est suspendu)
+        if st == "drop" || st == "insert" {
+            ColumnDropView.holdForDemo = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                guard let ms = id("ms"), let sl = id("sl") else { return }
+                if st == "drop" { c.dragging = ms }
+                else { c.dragging = sl; DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { WebHostView.current?.dropPreview(index: 1, id: sl) } }
+            }
+        }
+        if st == "locked", let wa = id("tg") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { m.update(wa) { $0.protected = true }; LockCenter.shared.lock(wa) }
+        }
+        if st == "curtain" { DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { CurtainCenter.shared.draw() } }
+        if st == "glance", let ms = id("ms") { DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { Glance.shared.demoLend(ms, hold: true) } }
+        let acts = (arg("--columns-act") ?? "").split(separator: ",").map(String.init)
+        for (i, act) in acts.enumerated() { DispatchQueue.main.asyncAfter(deadline: .now() + 2.0 + Double(i) * 1.5) { c.demoAct(act) } }
+        if !acts.isEmpty, arg("--capture") == nil, arg("--hittest") == nil, arg("--capture-settings") == nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.5 + Double(acts.count) * 1.5) { print("colonnes · fin : \(c.stateLine)"); fflush(stdout); NSApp.terminate(nil) }
+        }
+        if args.contains("--dump-menus") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [self] in
+                let view = NSApp.mainMenu?.items.first { $0.submenu?.title == L.t("menu.view") }?.submenu
+                view?.update()
+                print("menu Présentation : " + (view.map { ColumnsMenus.describe($0) } ?? "introuvable"))
+                if let col = c.columns.dropFirst().first { print("menu ⋯ d'une colonne (\(c.account(col)?.displayName ?? "")) : " + ColumnsMenus.describe(ColumnsMenus.columnMenu(col))) }
+                print("menu des dispositions (\(c.layoutName)) : " + ColumnsMenus.describe(ColumnsMenus.layoutMenu()))
+                print("menu du « + » : " + ColumnsMenus.describe(ColumnsMenus.addMenu()))
+                fflush(stdout)
+                NSApp.terminate(nil)
+            }
         }
     }
 
@@ -300,7 +343,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let buttons = types.compactMap { w.standardWindowButton($0) }
         guard buttons.count == 3, let host = buttons[0].superview else { return }
         let m = AppModel.shared
-        let compact = m.compact && !m.sidebarHidden
+        let compact = m.isRail && !m.sidebarHidden
         if lightsHomeX.isEmpty, !compact { lightsHomeX = buttons.map { $0.frame.origin.x } }     // relevées une seule fois, avant tout déplacement
         let centerFromTop: CGFloat = m.sidebarHidden ? 30 : 31
         let yHost = host.convert(NSPoint(x: 0, y: w.frame.height - centerFromTop), from: nil).y
@@ -313,7 +356,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     private func watchLights() {
         let m = AppModel.shared
-        m.$compact.combineLatest(m.$sidebarHidden).dropFirst()
+        m.$compact.combineLatest(m.$sidebarHidden, m.$railForced).dropFirst()
             .sink { [weak self] _ in DispatchQueue.main.async { self?.positionLights() } }.store(in: &lightsBag)
     }
     func windowDidBecomeKey(_ n: Notification) {
@@ -394,14 +437,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
     }
 
+    /// Le milieu d'un bouton nommé, dans le repère de la fenêtre depuis le coin haut gauche.
+    private func namedPoint(_ name: String, in w: NSWindow) -> NSPoint? {
+        if name == "next" || name == "prev" { return WebHostView.current?.arrowCenter(forward: name == "next") }
+        guard let v = ColumnsAnchors.views[name]?.view, v.window === w else { return nil }
+        let r = v.convert(NSPoint(x: v.bounds.midX, y: v.bounds.midY), to: nil)
+        return NSPoint(x: r.x, y: w.frame.height - r.y)
+    }
+
     /// `--hittest "x,y;x,y"` (depuis le coin haut gauche de la fenêtre) : quelle vue recevrait le clic à ce point.
     private func printHit(_ spec: String, in window: NSWindow?) {
         guard let w = window, let root = w.contentView?.superview else { print("hit: pas de fenêtre"); return }
         let fa = FeedAnchors.shared
         print("repères : identité \(fa.identity) · capsule \(fa.capsule) · fil \(fa.fil)")
         for part in spec.split(separator: ";") {
-            let xy = part.split(separator: ",").compactMap { Double($0) }
-            guard xy.count == 2 else { continue }
+            var xy = part.split(separator: ",").compactMap { Double($0) }
+            // un nom au lieu de coordonnées : le bouton d'un en-tête ou de la barre d'outils (more:<clé>, close:<clé>, later, done, keep, plus, thumb:<i>, seg:single, seg:cols, next, prev)
+            if xy.count != 2, let p = namedPoint(String(part), in: w) { xy = [Double(p.x), Double(p.y)]; print("hit \(part) → \(Int(p.x)),\(Int(p.y))") }
+            guard xy.count == 2 else { print("hit \(part) : introuvable"); continue }
             var chain: [String] = []
             var v = root.hitTest(NSPoint(x: xy[0], y: w.frame.height - xy[1]))
             while let c = v, chain.count < 4 {
@@ -443,6 +496,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 return true
             }
             write(out)
+        }
+        // côte à côte : chaque page est remplacée un instant par son image (la fenêtre, derrière les autres, ne dessine pas les vues WebKit), puis la fenêtre
+        // entière est prise : fondus, ombre du passage, boutons et en-têtes restent à leur place
+        if let host = WebHostView.current, host.window === w, ColumnsCenter.shared.on || host.dropActive, !CurtainCenter.shared.drawn, !AppModel.shared.showAdd {
+            host.freezeColumns { thaw in
+                guard let cg2 = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(w.windowNumber), [.boundsIgnoreFraming, .bestResolution]) else { thaw(); done(); return }
+                let frozen = NSImage(cgImage: cg2, size: w.frame.size)
+                thaw()
+                let out = NSImage(size: w.frame.size, flipped: false) { rect in
+                    frozen.draw(in: rect)
+                    for c in w.childWindows ?? [] {
+                        guard let cc = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(c.windowNumber), [.boundsIgnoreFraming, .bestResolution]) else { continue }
+                        NSImage(cgImage: cc, size: c.frame.size).draw(in: NSRect(x: c.frame.minX - w.frame.minX, y: c.frame.minY - w.frame.minY, width: c.frame.width, height: c.frame.height))
+                    }
+                    return true
+                }
+                write(out)
+            }
+            return
         }
         guard let wv = AppModel.shared.selected?.webView, wv.window === w, !wv.isHidden, !AppModel.shared.showAdd, AppModel.shared.railTip == nil,
               FeedCenter.shared.veil == nil, !CurtainCenter.shared.drawn else { compose(web: nil, in: nil); return }
@@ -495,8 +567,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let chord = Chord.current(.curtain)
         let curtain = item(L.t("curtain.draw"), #selector(toggleCurtain), chord?.keyEquivalent ?? "", mods: chord?.flags ?? .command, target: me)
         curtainItem = curtain
+        // « Côte à côte » (⌥⌘C) : coché quand le côte à côte est actif, grisé avec un seul compte web
+        let sideBySide = item(L.t("cols.side"), #selector(toggleColumns), "c", mods: [.command, .option], target: me)
+        columnsItem = sideBySide
         main.addItem(menu(L.t("menu.view"), [
             side,
+            sideBySide,
             .separator(),
             item(L.t("view.reload"), #selector(reload), "r", target: me),
             item(L.t("view.back"), #selector(goBack), "[", target: me),
@@ -551,6 +627,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     func validateMenuItem(_ it: NSMenuItem) -> Bool {
         if it === sidebarItem { it.title = L.t(AppModel.shared.sidebarHidden ? "view.sidebar.show" : "view.sidebar.hide") }
         if it === curtainItem { it.title = L.t(CurtainCenter.shared.drawn ? "curtain.lift" : "curtain.draw") }
+        if it === columnsItem { it.state = ColumnsCenter.shared.on ? .on : .off; return ColumnsCenter.shared.on || ColumnsCenter.shared.canEnter }
         if it.action == #selector(lockAll) { return LockCenter.shared.anyOpen }
         if [#selector(reload), #selector(goBack), #selector(goForward), #selector(zoomIn), #selector(zoomOut), #selector(zoomReset), #selector(sleepThis)].contains(it.action ?? Selector(("")))
         { return AppModel.shared.selected != nil }
@@ -571,6 +648,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     @objc private func zoomReset() { AppModel.shared.selected?.setZoom(1) }
     @objc private func quickSwitch() { guard !CurtainCenter.shared.drawn else { return }; Presence.shared.showMain(); AppModel.shared.showQuick = true }          // ⌘K est désactivé sous le rideau
     @objc private func toggleCurtain() { CurtainCenter.shared.toggle() }
+    @objc private func toggleColumns() { Presence.shared.showMain(); ColumnsCenter.shared.toggle() }
     @objc private func lockAll() { LockCenter.shared.lockAll() }
     @objc private func nextService() { AppModel.shared.selectNext(1) }
     @objc private func previousService() { AppModel.shared.selectNext(-1) }

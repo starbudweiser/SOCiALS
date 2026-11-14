@@ -60,7 +60,18 @@ enum DemoMode {
     }
     static var lockList: Bool { lockState != nil || curtainState != nil }
     /// Les états du coup d'œil, de la vue Personnes, du calme et du verrou posent tous la liste des comptes des maquettes de la vue Personnes.
-    static var peopleList: Bool { peopleState != nil || bridge || calmState != nil || glanceState != nil || lockList }
+    static var peopleList: Bool { peopleState != nil || bridge || calmState != nil || glanceState != nil || lockList || columnsList }
+    /// `--columns <état>` : le côte à côte sur la liste fictive des maquettes D1 à D6 (four, drop, insert, passing, narrow, locked, curtain, glance ; voir `columnsSetup`).
+    /// Sans état, `--columns-act` et `--dump-menus` partent d'une seule page (`single`) ou de D1 (`four`).
+    static var columnsState: String? {
+        let a = CommandLine.arguments
+        if let i = a.firstIndex(of: "--columns"), a.indices.contains(i + 1) { return a[i + 1] }
+        if a.contains("--dump-menus") { return "four" }
+        if a.contains("--columns-act") { return "single" }
+        if a.contains("--capture-settings"), let i = a.firstIndex(of: "--tab"), a.indices.contains(i + 1), a[i + 1] == "4" { return "four" }
+        return nil
+    }
+    static var columnsList: Bool { columnsState != nil }
     /// Le mot cherché dans la palette ⌘K en démonstration (G5).
     static var quickQuery: String? { peopleState == "goto" ? "ma" : nil }
 
@@ -79,6 +90,12 @@ enum DemoMode {
 
     static func file() -> StoreFile {
         func a(_ k: String, _ l: String = "") -> Account { var x = Account(key: k, label: l); x.wantsNotifications = false; return x }
+        if columnsList {
+            // D1 : Messenger, Instagram, Telegram et « Slack · Atlas » en colonnes ; WhatsApp · Pro, LinkedIn et Gmail restent sans colonne (D6 : les dispositions)
+            let wa = a("wa", "Pro")
+            let list = [wa, a("ms"), a("ig"), a("tg"), a("sl", "Atlas"), a("li"), a("gl")]
+            return StoreFile(accounts: list, selected: ["drop", "narrow"].contains(columnsState ?? "") ? wa.id : list[1].id)
+        }
         if lockList {
             // V5 : WhatsApp · Pro, WhatsApp · Perso et Gmail · Pro ; sinon la liste des maquettes V1 à V4 (WhatsApp · Pro est protégé)
             var pro = a("wa", "Pro"); pro.protected = true
@@ -112,6 +129,13 @@ enum DemoMode {
 
     /// Non lus et veilles de la maquette : Threads et Discord dorment.
     @MainActor static func decorate(_ m: AppModel) {
+        if columnsList {
+            // les compteurs des en-têtes (D1 : Instagram 1, Telegram 2, Slack 3) et du rail
+            let passing = columnsState == "passing"
+            let unread = ["wa": 2, "ms": 1, "ig": passing ? 0 : 1, "tg": 2, "sl": 3, "li": passing ? 1 : 0]
+            for a in m.accounts { m.sessions[a.id]?.unread = unread[a.key] ?? 0; m.sessions[a.id]?.demoAwake = true }
+            return
+        }
         if peopleList {
             // vue Personnes : points rouges sur WhatsApp, Messenger et Slack (G1), aucun quand tout est calme (L1 : avant le résumé)
             let quiet = bridge || ["intro", "calm"].contains(peopleState ?? "") || ["before", "settings"].contains(calmState ?? "")
@@ -130,10 +154,41 @@ enum DemoMode {
     }
 }
 
+extension DemoMode {
+    /// Pose l'état de la maquette (D1 à D5) : les colonnes, leur personne, le passage. Les états du glisser (`drop`, `insert`) sont posés après l'ouverture de
+    /// la fenêtre (voir `AppDelegate.scheduleColumnsDemo`).
+    @MainActor static func columnsSetup(_ m: AppModel) {
+        guard let st = columnsState else { return }
+        let c = ColumnsCenter.shared
+        func id(_ k: String) -> UUID? { m.accounts.first { $0.key == k }?.id }
+        func person(_ n: String) -> UUID? { PeopleStore.shared.people.first { $0.displayName.hasPrefix(n) }?.id }
+        c.demoReset(layouts: [ColumnLayout(name: "Semaine", accounts: ["ms", "ig", "tg", "sl"].compactMap(id)), ColumnLayout(name: "Clients", accounts: ["wa", "li", "gl"].compactMap(id))])
+        // le plus récemment actif après le compte affiché : Instagram (essais `enter`)
+        m.sessions[id("ig") ?? UUID()]?.lastActive = Date()
+        switch st {
+        case "four", "locked", "curtain", "glance":
+            c.enter(["ms", "ig", "tg", "sl"].compactMap(id), active: id("ms"), animated: false)
+            if let p = person("Karim"), let ms = id("ms") { c.route(person: p, account: ms) }
+            c.demoHover = id("tg")
+        case "insert": c.enter(["ms", "tg", "ig"].compactMap(id), active: id("ms"), animated: false)
+        case "passing":
+            c.enter(["ms", "tg", "sl"].compactMap(id), active: id("ms"), animated: false)
+            if let p = person("Julien"), let li = id("li") { c.route(person: p, account: li) }
+        case "narrow":
+            c.enter(["wa", "ms", "ig", "sl"].compactMap(id), active: id("wa"), animated: false)
+            if let p = person("Léa"), let wa = id("wa") { c.route(person: p, account: wa) }
+        case "drop":
+            if let p = person("Léa"), let wa = id("wa") { m.currentPersonID = p; _ = wa }
+        default: break
+        }
+    }
+}
+
 enum DemoContent {
     /// Contenu fictif du service sélectionné en démonstration (messagerie sombre pour WhatsApp, fil clair pour Instagram).
     static func html(for key: String) -> String? {
         guard DemoMode.enabled else { return nil }
+        if DemoMode.columnsList { return columnsPage(key) }
         if DemoMode.bridge, key == "wa" { return bridge }
         if DemoMode.glanceState != nil, key == "ms" { return glanceMessenger }
         if DemoMode.glanceState != nil, key == "wa" { return glanceWide }
@@ -246,4 +301,75 @@ enum DemoContent {
     <div class="fc"><div class="st"><div><i style="--c:#f59e0b"></i>Atelier</div><div><i style="--c:#0ea5a4"></i>Studio</div><div><i style="--c:#7a5af8"></i>Coulisses</div><div><i style="--c:#e0689a"></i>Offres</div><div><i style="--c:#3b82f6"></i>Presse</div></div>
     <div class="post"><div class="ph"><div class="av">AS</div><div>atelier.starbud<small>Paris</small></div></div><div class="img"></div></div></div>
     """
+
+    // MARK: pages du côte à côte (D1 à D5) : le format téléphone sous 420 px, celle de WhatsApp garde `min-width: 640px` (la mesure donne 640, D5)
+
+    private static let colCSS = """
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>
+    :root{--bg:#1c1c1f;--tx:#f5f5f7;--t2:#98989f;--t3:#636368;--fill:rgba(255,255,255,.08);--sep:rgba(255,255,255,.1);--in:#2b2b30;--ac:#0a84ff}
+    @media (prefers-color-scheme: light){:root{--bg:#fff;--tx:#1d1d1f;--t2:#6e6e73;--t3:#a1a1a6;--fill:rgba(0,0,0,.05);--sep:rgba(0,0,0,.1);--in:#efeff3;--ac:#007aff}}
+    *{box-sizing:border-box;margin:0;padding:0}html,body{height:100%}body{display:flex;flex-direction:column;background:var(--bg);color:var(--tx);font:14px -apple-system,sans-serif;overflow:hidden}
+    .ph{height:52px;flex:none;display:flex;align-items:center;gap:10px;padding:0 14px;font-size:20px;font-weight:700}.ph i{margin-left:auto;font-style:normal;font-size:18px;color:var(--t2)}
+    .s{margin:0 14px 10px;height:34px;border-radius:17px;background:var(--fill);color:var(--t3);display:flex;align-items:center;padding:0 14px;flex:none}
+    .tabs{display:flex;gap:6px;padding:0 14px 6px;flex:none}.tabs span{height:26px;padding:0 11px;border-radius:13px;font-size:12px;display:inline-flex;align-items:center;color:var(--t2)}.tabs .on{background:var(--fill);color:var(--tx);font-weight:600}
+    .r{height:64px;flex:none;display:flex;align-items:center;gap:11px;padding:0 14px}.av{width:44px;height:44px;border-radius:50%;flex:none;display:grid;place-items:center;color:#fff;font-weight:600;font-size:15px}
+    .r div{flex:1;min-width:0}.r b{display:block;font-weight:400;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.r small{display:block;color:var(--t2);font-size:12.5px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .r.u b,.r.u small span{font-weight:600}.r.u small span{color:var(--tx)}.dot{width:9px;height:9px;border-radius:50%;background:var(--ac);flex:none}
+    .n{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--ac);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center;flex:none}.n.m{background:var(--t3)}
+    .h{height:56px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:.5px solid var(--sep)}.h .av{width:32px;height:32px;font-size:12px}.h div{flex:1}.h small{display:block;color:var(--t2);font-size:11.5px}.ic{color:var(--ac);font-size:18px}
+    .ms{flex:1;padding:14px 12px;display:flex;flex-direction:column;justify-content:flex-end;gap:6px}.b{max-width:78%;padding:8px 12px;border-radius:18px;line-height:1.36}.bi{background:var(--in);align-self:flex-start}.bo{background:#0a84ff;color:#fff;align-self:flex-end}
+    .d{align-self:center;color:var(--t3);font-size:11px;margin-bottom:8px}.c{height:56px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px}.c div{flex:1;height:36px;border-radius:18px;background:var(--fill);display:flex;align-items:center;padding:0 14px;color:var(--t3)}
+    .k{height:34px;flex:none;display:flex;align-items:center;gap:10px;padding:0 16px;font-size:14px;color:var(--t2)}.k.b2{font-weight:600;color:var(--tx)}.k em{margin-left:auto;font-style:normal;min-width:18px;height:18px;border-radius:9px;background:#ff453a;color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center}
+    .sec{padding:14px 16px 4px;font-size:11px;font-weight:600;color:var(--t2)}
+    </style>
+    """
+
+    private static func crow(_ ini: String, _ g: String, _ name: String, _ prev: String, _ time: String, unread: Bool = false, badge: String = "") -> String {
+        let right = badge.isEmpty ? (unread ? "<span class=dot></span>" : "") : badge
+        return "<div class=\"r\(unread ? " u" : "")\"><span class=av style=\"background:\(g)\">\(ini)</span><div><b>\(name)</b><small><span>\(prev)</span> · \(time)</small></div>\(right)</div>"
+    }
+    private static let g = ["linear-gradient(135deg,#4fc3ff,#2a7bf5)", "linear-gradient(135deg,#3ddc97,#10a068)", "linear-gradient(135deg,#ffb36b,#ff7a45)", "linear-gradient(135deg,#a78bfa,#6d4af0)",
+                            "linear-gradient(135deg,#ff7a8a,#f2547d)", "linear-gradient(135deg,#d58cff,#a05ae8)", "linear-gradient(135deg,#9aa3b5,#6b7385)"]
+
+    private static func columnsPage(_ key: String) -> String? {
+        let conv = ["four", "locked", "curtain", "glance", "single"].contains(DemoMode.columnsState ?? "")
+        switch key {
+        case "ms":
+            if conv {
+                return colCSS + """
+                <div class=h><span class=ic>‹</span><span class=av style="background:\(g[0])">KB</span><div><b>Karim Benali</b><small>En ligne</small></div><span class=ic>✆</span></div>
+                <div class=ms><div class=d>Aujourd'hui, 17:46</div><div class="b bi">Salut ! Léa t'a dit pour samedi ?</div><div class="b bo">Oui, chez Fernand à 20 h 30.</div>
+                <div class="b bi">Top. Tu passes à quelle heure ? Je peux te prendre en voiture.</div></div><div class=c><span class=ic>+</span><div>Aa</div></div>
+                """
+            }
+            return colCSS + "<div class=ph>Discussions<i>✎</i></div><div class=s>Rechercher dans Messenger</div>"
+                + crow("KB", g[0], "Karim Benali", "Tu passes à quelle heure ?", "17:52", unread: true) + crow("GR", g[1], "Groupe rando", "Départ 8 h au parking du lac", "15:02")
+                + crow("IB", g[2], "Inès Bernard", "Vous : je regarde ce soir", "Hier") + crow("TP", g[3], "Thomas Petit", "Tu me renvoies le lien ?", "Hier")
+                + crow("CL", g[4], "Chloé Lambert", "Merci, c'est parfait !", "Lun.") + crow("AV", g[5], "Antoine Vidal", "Vous : à demain", "Dim.")
+        case "ig":
+            return colCSS + "<div class=ph>Messages<i>✎</i></div><div class=s>Rechercher</div><div class=tabs><span class=on>Principal</span><span>Général</span><span>Demandes (2)</span></div>"
+                + crow("SL", g[5], "sophie.laurent", "A envoyé un message", "16:12", unread: true) + crow("NC", g[6], "nina.costa", "Vous : merci pour le lien", "14:30")
+                + crow("AL", g[2], "atelier.lumen", "A aimé votre message", "Hier") + crow("MR", g[1], "marc.roux", "A partagé une publication", "Lun.") + crow("CL", g[0], "chloe.lmbt", "Vu", "Dim.")
+        case "tg":
+            return colCSS + "<div class=ph style=\"font-size:14px\"><span class=ic style=\"color:var(--t2)\">☰</span><div class=s style=\"flex:1;margin:0\">Rechercher</div></div><div class=tabs><span class=on>Tous</span><span>Perso</span><span>Travail</span></div>"
+                + crow("MR", g[1], "Marc Roux", "Je t'envoie les photos ce soir", "15:40", unread: true, badge: "<span class=n>2</span>")
+                + crow("CP", g[3], "Club photo Lyon", "Anne : sortie samedi ?", "14:10", badge: "<span class='n m'>12</span>")
+                + crow("JM", g[6], "Julie Moreau", "Vous : d'accord !", "Hier") + crow("TF", g[2], "Canal Tech FR", "Nouvelle version de macOS…", "Hier") + crow("PA", g[4], "Paul Arnaud", "Ok, à jeudi", "Mar.")
+        case "sl":
+            return colCSS + "<div class=ph style=\"font-size:17px\"><span class=av style=\"background:#611f69;width:30px;height:30px;border-radius:8px;font-size:14px\">A</span>Atlas<i>⌕</i></div>"
+                + "<div class=sec>Canaux</div><div class=k># général</div><div class='k b2'># démo-client<em>3</em></div><div class=k># design</div><div class=k># annonces</div>"
+                + "<div class=sec>Messages directs</div><div class='k b2'>Sophie Laurent<em>1</em></div><div class=k>Marc Roux</div><div class=k>Paul Arnaud</div>"
+        case "li":
+            return colCSS + """
+            <div class=h><span class=ic style="color:var(--t2)">‹</span><span class=av style="background:\(g[2])">JD</span><div><b>Julien Dubois</b><small>Responsable des achats · Atlas</small></div><span class=ic style="color:var(--t2)">⋯</span></div>
+            <div class=ms style="gap:14px"><div class=d>Aujourd'hui</div><div><b style="font-weight:600">Julien Dubois</b> <small style="color:var(--t3)">8:42</small><div style="font-size:13px;margin-top:2px;line-height:1.42">Bonjour, comme convenu hier, voici notre devis pour la refonte. Dites-moi si les délais vous conviennent.</div>
+            <div style="margin-top:8px;border-radius:10px;box-shadow:inset 0 0 0 .5px var(--sep);padding:10px 12px"><b style="font-size:12.5px">Devis_Atlas.pdf</b><div style="color:var(--t2);font-size:11.5px">PDF · 248 Ko</div></div></div></div>
+            <div style="padding:10px 12px 12px;border-top:.5px solid var(--sep)"><div style="height:64px;border-radius:10px;background:var(--fill);padding:10px 12px;color:var(--t3)">Écrire un message…</div></div>
+            """
+        case "wa":
+            return chat.replacingOccurrences(of: "body{display:flex;", with: "body{display:flex;min-width:640px;")
+        default:
+            return colCSS + "<div class=ph>Boîte de réception<i>✎</i></div><div class=s>Rechercher</div>" + crow("AT", g[3], "Atelier — équipe", "Le build est prêt", "10:12", unread: true)
+        }
+    }
 }

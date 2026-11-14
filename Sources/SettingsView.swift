@@ -15,6 +15,7 @@ final class SettingsNav: ObservableObject {
     static let shared = SettingsNav()
     static let balance = SettingsTab.balance.rawValue
     static let people = SettingsTab.people.rawValue
+    static let services = SettingsTab.services.rawValue
     static let calm = SettingsTab.calm.rawValue
     static let privacy = SettingsTab.privacy.rawValue
     @Published var tab = 0
@@ -466,7 +467,93 @@ private struct BalanceTab: View {
 
 private struct ServicesTab: View {
     @ObservedObject var model: AppModel
+    @ObservedObject private var cols = ColumnsCenter.shared
+    @State private var hoverLayout: UUID?
+    @State private var renaming: UUID?
+    @State private var newName = ""
+
     var body: some View {
+        VStack(spacing: 20) {
+            sideBySide
+            layouts
+            accounts
+        }
+    }
+
+    // MARK: Côte à côte (D6)
+
+    private var sideBySide: some View {
+        SGroup(title: L.t("cols.side"), footnote: L.t("cols.set.note")) {
+            SRow {
+                LabelBlock(title: L.t("cols.set.max"), subtitle: L.t("cols.set.max.sub"))
+                Spacer(minLength: 8)
+                CapsuleSegmented(options: [(2, "2"), (3, "3"), (4, "4")], selection: $cols.maxColumns, width: 132)
+            }
+            SDivider()
+            SRow {
+                LabelBlock(title: L.t("cols.set.person"), subtitle: L.t("cols.set.person.sub"))
+                Spacer(minLength: 8)
+                PopupPill(options: [(ColumnsPersonOpens.passing, L.t("cols.set.person.passing")), (ColumnsPersonOpens.single, L.t("cols.set.person.single"))], selection: $cols.personOpens)
+            }
+            SDivider()
+            SRow { SwitchRow(title: L.t("cols.set.rail"), subtitle: L.t("cols.set.rail.sub"), isOn: $cols.railOn) }
+        }
+    }
+
+    // MARK: Dispositions (D6) : le nom, les vignettes de 20, une coche sur l'active ; au survol, un crayon et une corbeille
+
+    private func layoutRow(_ l: ColumnLayout) -> some View {
+        let current = cols.on && cols.matchingLayout?.id == l.id
+        let hover = hoverLayout == l.id
+        return SRow {
+            Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.accentColor).frame(width: 14).opacity(current ? 1 : 0)
+            if renaming == l.id {
+                TextField(L.t("cols.layout.name"), text: $newName)
+                    .textFieldStyle(.plain).font(.system(size: 13))
+                    .onSubmit { cols.renameLayout(l.id, to: newName); renaming = nil }
+                    .onExitCommand { renaming = nil }
+            } else {
+                Text(l.name).font(.system(size: 13)).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            HStack(spacing: 5) {
+                ForEach(Array(l.accounts.enumerated()), id: \.offset) { _, id in
+                    if let a = cols.account(id) { ServiceTile(account: a, icon: model.sessions[id]?.icon, size: 20).glyph(0.5) }
+                }
+            }
+            if hover || renaming == l.id {
+                IconButton(symbol: "pencil", size: 28, help: L.t("cols.layout.rename")) { newName = l.name; renaming = l.id }
+                IconButton(symbol: "trash", size: 28, help: L.t("cols.layout.delete")) { cols.deleteLayout(l.id) }
+            } else {
+                // au repos, le ⋯ des maquettes ; au survol, le crayon et la corbeille
+                Image(systemName: "ellipsis").font(.system(size: 14)).foregroundStyle(Theme.text2).frame(width: 28, height: 28)
+                    .contentShape(Rectangle()).onTapGesture { hoverLayout = l.id }
+                    .accessibilityLabel(L.t("cols.menu"))
+            }
+        }
+        .contentShape(Rectangle())
+        .onHover { hoverLayout = $0 ? l.id : (hoverLayout == l.id ? nil : hoverLayout) }
+        .onTapGesture(count: 2) { if cols.on { cols.apply(l) } }
+    }
+
+    private var layouts: some View {
+        SGroup(title: L.t("cols.layouts"), footnote: L.t("cols.layout.note")) {
+            ForEach(cols.layouts) { l in
+                layoutRow(l)
+                SDivider()
+            }
+            SRow {
+                Button(L.t("cols.layout.savecur")) { cols.promptSaveLayout() }
+                    .buttonStyle(CapsuleButtonStyle(height: 26, hPad: 12)).font(.system(size: 12.5))
+                    .disabled(!cols.on).opacity(cols.on ? 1 : 0.4)
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    // MARK: Comptes
+
+    private var accounts: some View {
         SGroup(title: L.t("svc.group")) {
             if model.ordered.isEmpty {
                 SRow { Text(L.t("svc.empty")).font(.system(size: 13)).foregroundStyle(Theme.text2); Spacer() }

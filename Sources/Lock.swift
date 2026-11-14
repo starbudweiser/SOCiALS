@@ -212,7 +212,7 @@ final class LockCenter: ObservableObject {
     private func isVisible(_ id: UUID) -> Bool {
         if Glance.shared.isOpen, Glance.shared.shownAccount == id { return true }
         let m = AppModel.shared
-        guard m.selectedID == id, let w = Presence.shared.mainWindow else { return false }
+        guard m.selectedID == id || ColumnsCenter.shared.visibleIDs.contains(id), let w = Presence.shared.mainWindow else { return false }
         return w.isVisible && !w.isMiniaturized
     }
 

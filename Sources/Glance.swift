@@ -200,6 +200,7 @@ final class Glance: ObservableObject {
     private var host: NSView?
     private weak var slot: GlanceSlot?
     private var pendingView: WKWebView?
+    fileprivate var demoHolder: GlanceSlot?          // essais : l'emplacement qui prête une vue web hors fenêtre
     private var lentWasAsleep = false
     private var shownWasWaiting = false
     private var wideCache: [UUID: CGFloat] = [:]
@@ -443,7 +444,7 @@ final class Glance: ObservableObject {
         let wv = AppModel.shared.sessions[id]?.webView
         pendingView = nil
         lent.remove(id)
-        if let wv { WebHostView.current?.restore(id, wv, selected: AppModel.shared.selectedID) }
+        if let wv { WebHostView.current?.home(id, wv) }          // sa colonne, son passage, ou la carte
     }
 
     /// Le site est-il plus large que la page de 440 ? Mesuré après le chargement : le panneau passe alors à la liste en rail (O4).
@@ -920,6 +921,27 @@ extension Glance {
 
     /// Rejoue des gestes sans souris : `later` (ouvre la bulle), `later1h`, `done`, `expand`, `calm`, `digest`, `esc`, `pick_<nom>`, `click_X_Y`, `bubble_X_Y`
     /// (repère du panneau ou de la bulle, depuis le coin haut gauche), `dump`.
+    /// Essai `--columns-act glance:<clé>` : la vue web d'une colonne est prêtée à un emplacement hors fenêtre (la colonne montre « Ouvert dans le coup d'œil »),
+    /// puis rendue à sa place. Avec `hold`, elle reste prêtée (état `glance`).
+    func demoLend(_ id: UUID, hold: Bool = false) {
+        guard let wv = AppModel.shared.sessions[id]?.webView else { return }
+        let holder = GlanceSlot(frame: NSRect(x: 0, y: 0, width: 440, height: 600))
+        holder.attach(wv)
+        lent.insert(id)
+        if hold { demoHolder = holder; return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            guard let self else { return }
+            print("glance : prêtée, page \(wv.superview === holder), colonne \(WebHostView.current?.columnView(for: id)?.web === wv)")
+            self.lent.remove(id)
+            holder.attached?.removeFromSuperview()
+            WebHostView.current?.home(id, wv)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                let cv = WebHostView.current?.columnView(for: id)
+                print("glance : rendue, dans sa colonne \(wv.superview === cv && cv != nil), cadre \(Int(wv.frame.width))×\(Int(wv.frame.height)), cachée \(wv.isHidden)")
+                fflush(stdout)
+            }
+        }
+    }
     func demoAct(_ name: String) {
         if name == "quit" { fflush(stdout); NSApp.terminate(nil); return }
         guard let p = panel else { print("glance : panneau fermé (\(name))"); fflush(stdout); return }

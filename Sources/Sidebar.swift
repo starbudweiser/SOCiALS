@@ -6,12 +6,12 @@ struct SidebarView: View {
 
     /// Masqué, le panneau glisse vers la gauche (un décalage, plus une largeur) ; avec « réduire les animations », il s'efface en fondu.
     var body: some View {
-        let w = model.compact ? M.rail : M.panel
+        let w = model.isRail ? M.rail : M.panel
         let hidden = model.sidebarHidden
         ZStack(alignment: .topLeading) {
             DragRegion().frame(height: M.topRow)
             Group {
-                if model.compact { (model.sidebarView == .people && !model.accounts.isEmpty ? AnyView(PeopleRail(model: model)) : AnyView(RailContent(model: model))).transition(.opacity) }
+                if model.isRail { (model.sidebarView == .people && !model.accounts.isEmpty ? AnyView(PeopleRail(model: model)) : AnyView(RailContent(model: model))).transition(.opacity) }
                 else { ExpandedContent(model: model).transition(.opacity) }
             }
         }
@@ -574,7 +574,7 @@ struct SidebarRow: View {
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         .onTapGesture { model.select(account.id, launch: true) }
-        .draggable(account.id.uuidString)
+        .serviceDrag(account)
         .dropDestination(for: String.self) { items, _ in
             if let s = items.first, let id = UUID(uuidString: s) { model.move(id, before: account.id) }
             return true
@@ -716,20 +716,14 @@ struct RailContent: View {
     }
 }
 
-/// Ancre invisible d'une tuile : donne sa position dans la fenêtre au moment du survol (les repères de SwiftUI ne traversent pas la liste défilante).
-private final class AnchorBox { weak var view: NSView? }
-private struct TileAnchor: NSViewRepresentable {
-    let box: AnchorBox
-    final class V: NSView { override func hitTest(_ p: NSPoint) -> NSView? { nil } }
-    func makeNSView(context: Context) -> V { let v = V(); box.view = v; return v }
-    func updateNSView(_ v: V, context: Context) { box.view = v }
-}
+/// Ancre invisible d'une tuile : `AnchorView` (Columns.swift) donne sa position dans la fenêtre au moment du survol (les repères de SwiftUI ne traversent pas la liste défilante).
 
 struct RailItem: View {
     @ObservedObject var model: AppModel
     @ObservedObject var session: ServiceSession
     @ObservedObject private var lock = LockCenter.shared
     @ObservedObject private var curtain = CurtainCenter.shared
+    @ObservedObject private var cols = ColumnsCenter.shared
     let account: Account
     @State private var hover = false
     @State private var box = AnchorBox()
@@ -770,7 +764,7 @@ struct RailItem: View {
         }
         .frame(width: 44, height: 44)
         .contentShape(Rectangle())
-        .background(TileAnchor(box: box))
+        .background(AnchorView(box: box))
         .onAppear {
             // essai : SOCIALS_TIP=<clé du service> affiche son infobulle sans survol
             if ProcessInfo.processInfo.environment["SOCIALS_TIP"] == account.key, !(account.key == "ig" && account.label != "Pro") {
@@ -781,8 +775,9 @@ struct RailItem: View {
             hover = inside
             if inside { model.railTip = tip } else if model.railTip?.id == account.id { model.railTip = nil }
         }
+        .overlay(alignment: .leading) { if cols.isColumn(account.id) { ColumnDot().offset(x: -8) } }          // ce service a une colonne
         .onTapGesture { model.select(account.id, launch: true) }
-        .draggable(account.id.uuidString)
+        .serviceDrag(account)
         .dropDestination(for: String.self) { items, _ in
             if let s = items.first, let id = UUID(uuidString: s) { model.move(id, before: account.id) }
             return true
@@ -802,9 +797,11 @@ struct PeopleRail: View {
     @ObservedObject private var store = PeopleStore.shared
     @ObservedObject private var lock = LockCenter.shared
     @ObservedObject private var curtain = CurtainCenter.shared
+    @ObservedObject private var cols = ColumnsCenter.shared
 
     var body: some View {
-        let fresh = curtain.drawn ? [] : model.ordered.filter { (model.sessions[$0.id]?.unread ?? 0) > 0 }
+        // les services qui ont du nouveau, et ceux qui ont une colonne (une pastille les marque)
+        let fresh = curtain.drawn ? [] : model.ordered.filter { (model.sessions[$0.id]?.unread ?? 0) > 0 || cols.isColumn($0.id) }
         VStack(spacing: 0) {
             Color.clear.frame(height: M.topRow)
             RailViewButton(model: model)
@@ -825,8 +822,10 @@ struct PeopleRail: View {
                 if !fresh.isEmpty { Rectangle().fill(Theme.sep).frame(width: 28, height: 0.5).padding(.bottom, 2) }
                 ForEach(fresh) { a in
                     ServiceTile(account: a, icon: model.sessions[a.id]?.icon, size: 24).glyph(0.46)
+                        .overlay(alignment: .leading) { if cols.isColumn(a.id) { ColumnDot().offset(x: -9) } }
                         .contentShape(Rectangle())
                         .onTapGesture { model.select(a.id, launch: true) }
+                        .serviceDrag(a)
                         .help(a.displayName).accessibilityLabel(a.displayName).accessibilityAddTraits(.isButton)
                 }
                 Button { withAnimation(.spring(response: 0.35, dampingFraction: 1)) { model.showAdd = true } } label: {
@@ -876,7 +875,7 @@ struct PersonRailItem: View {
         }
         .frame(width: 44, height: 44)
         .contentShape(Rectangle())
-        .background(TileAnchor(box: box))
+        .background(AnchorView(box: box))
         .onAppear {
             // essai : SOCIALS_TIP=person:<nom> affiche l'infobulle sans survol
             if ProcessInfo.processInfo.environment["SOCIALS_TIP"] == "person:" + person.displayName {
@@ -917,7 +916,7 @@ struct DigestRailItem: View {
         .frame(width: 52).padding(.vertical, 4)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(selected ? Theme.fill2 : hover ? Theme.fill : .clear))
         .contentShape(Rectangle())
-        .background(TileAnchor(box: box))
+        .background(AnchorView(box: box))
         .onHover { inside in
             hover = inside
             let tip = RailTip(id: digest.id, title: digest.title, detail: Calm.digestCounts(messages: entries.reduce(0) { $0 + $1.count }, people: entries.count), y: midY)

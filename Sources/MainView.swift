@@ -6,7 +6,7 @@ struct RootView: View {
     @ObservedObject var model = AppModel.shared
 
     var body: some View {
-        let left = M.contentLeft(hidden: model.sidebarHidden, compact: model.compact)
+        let left = M.contentLeft(hidden: model.sidebarHidden, compact: model.isRail)
         ZStack(alignment: .topLeading) {
             Theme.chat
             DragRegion().frame(height: M.top)                  // la bande du haut, hors capsules, déplace la fenêtre
@@ -36,14 +36,48 @@ struct ToolbarView: View {
     @ObservedObject var model: AppModel
     @ObservedObject private var lock = LockCenter.shared
     @ObservedObject private var curtain = CurtainCenter.shared
+    @ObservedObject private var cols = ColumnsCenter.shared
 
-    private var leading: CGFloat { model.sidebarHidden ? M.hiddenLeading : M.contentLeft(hidden: false, compact: model.compact) }
+    private var leading: CGFloat { model.sidebarHidden ? M.hiddenLeading : M.contentLeft(hidden: false, compact: model.isRail) }
     /// Largeur de la carte de contenu : sous 700 px, la capsule Messages | Fil n'affiche que ses symboles et « Aller à… » devient rond.
     @State private var contentWidth: CGFloat = 2000
     private var narrow: Bool { contentWidth < 700 }
     /// « Plus tard » et « Fait » n'affichent que leur symbole quand la barre est trop étroite : sous 900 px s'il y a aussi la capsule
     /// Messages | Fil (réseaux minutés), sous 780 px sinon (à 1160 px de fenêtre, la barre fait 836 px : la maquette montre les mots).
     private func compactActions(_ a: Account) -> Bool { contentWidth < (a.feed == .timed ? 900 : 780) }
+
+    /// Ne pas déranger : la lune, à droite de la capsule de présentation (une seule page comme côte à côte, maquettes D1 à D5).
+    private var moonButton: some View {
+        Button { model.dnd.toggle() } label: {
+            Image(systemName: model.dnd ? "moon.fill" : "moon")
+                .font(.system(size: 14))
+                .foregroundStyle(model.dnd ? Color.accentColor : Theme.text2)
+                .frame(width: M.barItem, height: M.barItem).contentShape(Circle())
+        }
+        .buttonStyle(.plain).glass(radius: M.barItem / 2)
+        .help(L.t("tb.dnd")).accessibilityLabel(L.t("tb.dnd"))
+    }
+
+    /// « Aller à… » : une capsule ronde sous 700 px.
+    private var gotoButton: some View {
+        let narrow = cols.on ? contentWidth < 700 : self.narrow
+        return Button { model.showQuick.toggle() } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "magnifyingglass").font(.system(size: narrow ? 14 : 12))
+                if !narrow {
+                    Text(L.t("tb.goto.short")).font(.system(size: 12.5))
+                    Text("⌘K").font(.system(size: 11)).foregroundStyle(Theme.text3).padding(.leading, 6)
+                }
+            }
+            .foregroundStyle(Theme.text2)
+            .padding(.horizontal, narrow ? 0 : 14).frame(width: narrow ? M.barItem : nil).frame(height: M.barItem)
+            .background(Capsule().fill(model.showQuick ? Theme.fill2 : .clear))      // enfoncée pendant que la palette est ouverte
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain).glass(radius: M.barItem / 2)
+        .help(L.t("tb.goto")).accessibilityLabel(L.t("tb.goto"))
+        .reportFrame(.goto)
+    }
 
     var body: some View {
         // sous le rideau, la barre d'outils est vide (rien à droite non plus)
@@ -57,6 +91,15 @@ struct ToolbarView: View {
                 .buttonStyle(.plain).glass(radius: M.barItem / 2)
                 .help(L.t(model.sidebarHidden ? "side.expand" : "side.collapse")).accessibilityLabel(L.t(model.sidebarHidden ? "side.expand" : "side.collapse"))
             }
+            if cols.on {
+                // côte à côte : la capsule de la disposition, un vide, le « + », la présentation, « Aller à… » (le reste est dans les en-têtes)
+                LayoutCapsule().layoutPriority(2)
+                Spacer(minLength: 0)
+                AddColumnButton()
+                PresentationCapsule()
+                moonButton
+                gotoButton
+            } else {
             if let s = model.selected, let a = model.accounts.first(where: { $0.id == s.id }) {
                 let person = model.currentPerson
                 SessionBar(session: s, account: a, person: person).layoutPriority(2)         // mesurées d'abord : le vide à droite n'en rogne pas le texte
@@ -66,30 +109,10 @@ struct ToolbarView: View {
             }
             Spacer(minLength: 0)
             if !model.accounts.isEmpty {
-                Button { model.dnd.toggle() } label: {
-                    Image(systemName: model.dnd ? "moon.fill" : "moon")
-                        .font(.system(size: 14))
-                        .foregroundStyle(model.dnd ? Color.accentColor : Theme.text2)
-                        .frame(width: M.barItem, height: M.barItem).contentShape(Circle())
-                }
-                .buttonStyle(.plain).glass(radius: M.barItem / 2)
-                .help(L.t("tb.dnd")).accessibilityLabel(L.t("tb.dnd"))
-                Button { model.showQuick.toggle() } label: {
-                    HStack(spacing: 7) {
-                        Image(systemName: "magnifyingglass").font(.system(size: narrow ? 14 : 12))
-                        if !narrow {
-                            Text(L.t("tb.goto.short")).font(.system(size: 12.5))
-                            Text("⌘K").font(.system(size: 11)).foregroundStyle(Theme.text3).padding(.leading, 6)
-                        }
-                    }
-                    .foregroundStyle(Theme.text2)
-                    .padding(.horizontal, narrow ? 0 : 14).frame(width: narrow ? M.barItem : nil).frame(height: M.barItem)
-                    .background(Capsule().fill(model.showQuick ? Theme.fill2 : .clear))      // enfoncée pendant que la palette est ouverte
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(.plain).glass(radius: M.barItem / 2)
-                .help(L.t("tb.goto")).accessibilityLabel(L.t("tb.goto"))
-                .reportFrame(.goto)
+                PresentationCapsule()
+                moonButton
+                gotoButton
+            }
             }
             }
         }
@@ -659,15 +682,16 @@ struct ContentCard: View {
     @ObservedObject var model: AppModel
     @ObservedObject private var glance = Glance.shared
     @ObservedObject private var curtain = CurtainCenter.shared
+    @ObservedObject private var cols = ColumnsCenter.shared
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: M.cardRadius, style: .continuous)
         ZStack {
-            shape.fill(Theme.win)
+            if !cols.on { shape.fill(Theme.win) }          // en colonnes, la carte est transparente : chaque colonne a son fond
             WebContainer(model: model)
             // sous le rideau, le contenu SwiftUI de la carte est flouté ; le voile et la carte du rideau sont dans `WebHostView`, au-dessus des vues WebKit
             if let s = model.selected, s.isApp { AppLauncherPanel(session: s).blur(radius: curtain.drawn ? 30 : 0) }
             // la vue web du compte affiché est dans le coup d'œil : une plaque sobre à sa place
-            if let id = model.selectedID, glance.lent.contains(id) {
+            if !cols.on, let id = model.selectedID, glance.lent.contains(id) {
                 ZStack {
                     Rectangle().fill(Theme.win)
                     Text(L.t("glance.lent")).font(.system(size: 12)).foregroundStyle(Theme.text2)
@@ -736,6 +760,8 @@ struct WebContainer: NSViewRepresentable {
     /// Le verrou cache la vue d'un compte fermé (la plaque la remplace) ; le rideau pose son voile par-dessus.
     @ObservedObject private var lock = LockCenter.shared
     @ObservedObject private var curtain = CurtainCenter.shared
+    /// Les colonnes, le passage et le glisser en cours : tout le côte à côte vit dans la vue AppKit.
+    @ObservedObject private var cols = ColumnsCenter.shared
 
     func makeNSView(context: Context) -> WebHostView { WebHostView() }
 
@@ -746,8 +772,9 @@ struct WebContainer: NSViewRepresentable {
         v.refreshVisibility()
         v.setDim(model.showAdd) { withAnimation(.spring(response: 0.3, dampingFraction: 1)) { model.showAdd = false } }
         v.setTip(model.railTip)
-        let veilID = feed.veil == model.selectedID ? feed.veil : nil
-        v.setVeil(veilID, webView: model.selected?.webView)
+        let veilID = feed.veil.flatMap { $0 == model.selectedID || cols.visibleIDs.contains($0) ? $0 : nil }
+        v.setVeil(veilID, webView: veilID.flatMap { model.sessions[$0]?.webView })
+        v.syncDrop(dragging: cols.dragging)
     }
 }
 
@@ -768,7 +795,7 @@ final class WebHostView: NSView {
         override var wantsUpdateLayer: Bool { true }
         override func updateLayer() { layer?.backgroundColor = Theme.scrimNS.cgColor }
     }
-    /// Voile du temps écoulé (F4) : posé au-dessus des vues WebKit, sous la feuille d'ajout.
+    /// Voile du temps écoulé (F4) : posé au-dessus des vues WebKit, sous la feuille d'ajout ; en côte à côte, dans le cadre de la colonne.
     private let veil: FeedVeilView = { let v = FeedVeilView(); v.isHidden = true; return v }()
     private var veilID: UUID?
     /// La plaque d'un compte fermé (V1) : au-dessus des vues WebKit, elle prend le premier répondant, sinon les touches iraient dans la page cachée.
@@ -785,16 +812,49 @@ final class WebHostView: NSView {
         return v
     }()
 
+    // côte à côte (étape 7)
+    private let scroll = ColumnScrollView()
+    private let doc = ColumnDoc()
+    private var colViews: [UUID: ColumnView] = [:]
+    private var passView: ColumnView?
+    private let passShadow = PassShadowView()
+    private let edges = ColumnEdges()
+    private let dropView = ColumnDropView()
+    private var colsApplied = false
+    private var clickMonitor: Any?
+    private var scrollObservers: [NSObjectProtocol] = []
+    private var previewIndex: Int?
+    private var previewID: UUID?
+    private var measured = Set<UUID>()
+    private(set) var columnWidths: [CGFloat] = []
+    var scrollX: CGFloat { scroll.contentView.bounds.origin.x }
+    /// Essais `--hittest` : les flèches › ‹ (repère de la fenêtre, depuis le coin haut gauche).
+    func arrowCenter(forward: Bool) -> NSPoint? {
+        let f = forward ? edges.arrowFrames.right : edges.arrowFrames.left
+        guard !f.isEmpty, let w = window else { return nil }
+        let r = convert(NSPoint(x: f.midX, y: f.midY), to: nil)
+        return NSPoint(x: r.x, y: w.frame.height - r.y)
+    }
+
     override init(frame: NSRect) {
         super.init(frame: frame)
         Self.current = self
         wantsLayer = true
-        layer?.cornerRadius = M.cardRadius
-        layer?.cornerCurve = .continuous
-        layer?.masksToBounds = true       // la carte rogne les vues WebKit et le voile
-        layer?.borderWidth = 0.5
+        applyCardLook(columns: false)
+        dropView.host = self
+        edges.onLeft = { [weak self] in self?.scrollStep(-1) }
+        edges.onRight = { [weak self] in self?.scrollStep(1) }
+        scroll.documentView = doc
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    /// Une seule page : la carte rogne ses vues, filet de 0,5 px. En colonnes : ni coins, ni filet, ni fond (chaque colonne a les siens).
+    private func applyCardLook(columns: Bool) {
+        layer?.cornerRadius = columns ? 0 : M.cardRadius
+        layer?.cornerCurve = .continuous
+        layer?.masksToBounds = !columns       // la carte rogne les vues WebKit et le voile
+        layer?.borderWidth = columns ? 0 : 0.5
+    }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
@@ -823,24 +883,34 @@ final class WebHostView: NSView {
         raiseOverlays()
     }
 
+    /// Le voile du temps écoulé : sur la page du compte choisi, ou, en côte à côte, dans le cadre de sa colonne.
     func setVeil(_ id: UUID?, webView wv: WKWebView?) {
-        guard id != veilID else { return }
-        veilID = id
-        guard id != nil, let wv else {
-            veil.isHidden = true
-            if let r = window?.firstResponder, r === veil, let wv { window?.makeFirstResponder(wv) }
+        let home: NSView? = id.map { ColumnsCenter.shared.on ? (columnView(for: $0) ?? self) : self }
+        if id == veilID {
+            if id != nil, let home, !veil.isHidden, veil.superview !== home { placeVeil(in: home) }
             return
         }
-        if veil.superview !== self { veil.frame = bounds; veil.autoresizingMask = [.width, .height]; addSubview(veil) }
+        veilID = id
+        guard let id, let wv, let home else {
+            veil.isHidden = true
+            if let r = window?.firstResponder, r === veil, let wv = (AppModel.shared.selectedID.flatMap { AppModel.shared.sessions[$0]?.webView }) { window?.makeFirstResponder(wv) }
+            return
+        }
+        placeVeil(in: home)
         veil.isHidden = true
         raiseOverlays()
         // un compte fermé n'est jamais pris en image : le voile du temps écoulé reste sans capture
-        if let id, LockCenter.shared.isLocked(id) { veil.present(blurred: nil); window?.makeFirstResponder(veil); return }
+        if LockCenter.shared.isLocked(id) { veil.present(blurred: nil); window?.makeFirstResponder(veil); return }
         wv.takeSnapshot(with: nil) { [weak self] img, _ in
             guard let self, self.veilID == id else { return }
             self.veil.present(blurred: img.flatMap { FeedVeilView.blur($0) })
             self.window?.makeFirstResponder(self.veil)
         }
+    }
+
+    private func placeVeil(in home: NSView) {
+        if let cv = home as? ColumnView { cv.embed(veil) }
+        else { veil.removeFromSuperview(); veil.frame = bounds; veil.autoresizingMask = [.width, .height]; addSubview(veil) }
     }
 
     private func raiseOverlays() {
@@ -850,15 +920,360 @@ final class WebHostView: NSView {
         if dim.superview !== self { dim.frame = bounds; dim.autoresizingMask = [.width, .height] }
         addSubview(dim, positioned: .above, relativeTo: nil)
         if let t = tipView { addSubview(t, positioned: .above, relativeTo: nil) }
+        // la zone de dépôt est au-dessus de tout : une page web ne voit jamais passer l'identifiant glissé
+        if dropView.superview !== self { dropView.frame = bounds; dropView.autoresizingMask = [.width, .height] }
+        addSubview(dropView, positioned: .above, relativeTo: nil)
     }
 
+    // MARK: - côte à côte : colonnes, passage, défilement
+
+    func columnView(for id: UUID) -> ColumnView? {
+        if let c = colViews[id] { return c }
+        if let p = passView, p.accountID == id { return p }
+        return nil
+    }
+    private var allColumnViews: [ColumnView] { Array(colViews.values) + (passView.map { [$0] } ?? []) }
+
+    /// Entre dans le mode colonnes (ou en sort) : la vue de défilement, la colonne de passage et les bords se posent (ou se retirent).
+    private func applyMode(_ on: Bool) {
+        colsApplied = on
+        applyCardLook(columns: on)
+        if on {
+            scroll.frame = bounds; scroll.autoresizingMask = [.width, .height]
+            addSubview(scroll, positioned: .below, relativeTo: nil)
+            edges.frame = bounds; edges.autoresizingMask = [.width, .height]
+            addSubview(edges, positioned: .above, relativeTo: scroll)
+            scroll.contentView.postsBoundsChangedNotifications = true
+            let nc = NotificationCenter.default
+            scrollObservers = [
+                nc.addObserver(forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main) { [weak self] _ in self?.scrolled() },
+                nc.addObserver(forName: NSScrollView.didEndLiveScrollNotification, object: scroll, queue: .main) { [weak self] _ in self?.snap() },
+            ]
+            clickMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] e in
+                MainActor.assumeIsolated { self?.mouseDownMonitor(e) }
+                return e
+            }
+            fade(scroll)
+        } else {
+            scrollObservers.forEach { NotificationCenter.default.removeObserver($0) }
+            scrollObservers = []
+            if let m = clickMonitor { NSEvent.removeMonitor(m); clickMonitor = nil }
+            scroll.removeFromSuperview(); edges.removeFromSuperview()
+            passShadow.removeFromSuperview()
+            columnWidths = []
+        }
+    }
+
+    /// Un fondu court (0,2 s ; 0,1 s avec « réduire les animations ») quand une vue apparaît.
+    private func fade(_ v: NSView) {
+        v.alphaValue = 0
+        NSAnimationContext.runAnimationGroup { $0.duration = M.reduceMotion ? 0.1 : 0.22; v.animator().alphaValue = 1 }
+    }
+
+    /// Un clic dans une colonne la rend active ; le clic passe ensuite normalement à la page.
+    @MainActor private func mouseDownMonitor(_ e: NSEvent) {
+        guard let w = window, e.window === w, ColumnsCenter.shared.on else { return }
+        let p = convert(e.locationInWindow, from: nil)
+        guard bounds.contains(p) else { return }
+        var hit: UUID?
+        if let pv = passView, pv.frame.contains(p) { hit = pv.accountID }
+        else {
+            let dp = doc.convert(e.locationInWindow, from: nil)
+            hit = colViews.first { $0.value.frame.contains(dp) && !$0.value.isHidden }?.key
+        }
+        if let hit { ColumnsCenter.shared.activate(hit) }
+    }
+
+    /// Crée, retire et range les `ColumnView`, y pose les vues web, puis recalcule la mise en page.
+    func syncColumns() {
+        let c = ColumnsCenter.shared, m = AppModel.shared
+        if c.on != colsApplied { applyMode(c.on) }
+        guard c.on else {
+            for (_, cv) in colViews { cv.detachWeb(); cv.removeFromSuperview() }
+            colViews = [:]
+            if let p = passView { p.detachWeb(); p.removeFromSuperview(); passView = nil }
+            return
+        }
+        for (id, cv) in colViews where !c.columns.contains(id) { cv.detachWeb(); cv.removeFromSuperview(); colViews[id] = nil }
+        var created: [ColumnView] = []
+        for id in c.columns where colViews[id] == nil {
+            let cv = ColumnView(account: id, passing: false)
+            doc.addSubview(cv)
+            colViews[id] = cv
+            created.append(cv)
+            measureWidth(id)
+        }
+        // la colonne de passage : elle entre par la droite
+        if let p = passView, p.accountID != c.passing {
+            let old = p
+            passView = nil
+            if let pid = c.passing { // remplacée par une autre : l'ancienne rend sa vue web tout de suite
+                old.detachWeb(); old.removeFromSuperview()
+                _ = pid
+            } else {
+                old.detachWeb()
+                let off = NSRect(x: bounds.width, y: old.frame.minY, width: old.frame.width, height: old.frame.height)
+                slide(old, to: off) { old.removeFromSuperview() }
+                passShadow.removeFromSuperview()
+            }
+        }
+        var newPass = false
+        if passView == nil, let pid = c.passing {
+            let p = ColumnView(account: pid, passing: true)
+            p.frame = NSRect(x: bounds.width, y: 0, width: ColumnsCenter.passingWidth, height: bounds.height)
+            addSubview(passShadow, positioned: .above, relativeTo: edges)
+            addSubview(p, positioned: .above, relativeTo: passShadow)
+            passView = p
+            newPass = true
+            measureWidth(pid)
+        }
+        // les vues web des colonnes et du passage (jamais dans la carte : voir `sync`)
+        let lent = Glance.shared.lent
+        for id in c.visibleIDs {
+            guard let cv = columnView(for: id) else { continue }
+            if let wv = m.sessions[id]?.webView, !lent.contains(id), wv.superview !== cv { cv.attach(wv) }
+            cv.refreshOverlays()
+        }
+        layoutColumns(animated: true, entering: created)
+        if newPass, let p = passView {
+            let f = NSRect(x: max(0, bounds.width - ColumnsCenter.passingWidth), y: 0, width: ColumnsCenter.passingWidth, height: bounds.height)
+            passShadow.frame = p.frame
+            slide(p, to: f, then: nil)
+            slide(passShadow, to: f, then: nil)
+        }
+    }
+
+    private func slide(_ v: NSView, to f: NSRect, then done: (() -> Void)?) {
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = M.reduceMotion ? 0.12 : 0.38
+            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0, 0, 1)
+            v.animator().frame = f
+            if M.reduceMotion { v.animator().alphaValue = 1 }
+        }, completionHandler: { done?() })
+    }
+
+    func relayoutColumns(animated: Bool) { if colsApplied { layoutColumns(animated: animated) } }
+
+    override func layout() {
+        super.layout()
+        if colsApplied { layoutColumns(animated: false) }
+    }
+
+    /// Les cadres des colonnes (`order` : un compte, ou nil pour la place ouverte pendant un glisser).
+    private func frames(for order: [UUID?]) -> [NSRect] {
+        let c = ColumnsCenter.shared
+        let w = ColumnsCenter.widths(mins: order.map { $0.map { c.minimum($0) } ?? ColumnsCenter.minColumn }, total: bounds.width)
+        var x: CGFloat = 0
+        return w.map { cw in defer { x += cw + ColumnsCenter.gap }; return NSRect(x: x, y: 0, width: cw, height: bounds.height) }
+    }
+
+    private func layoutColumns(animated: Bool, entering: [ColumnView] = []) {
+        let c = ColumnsCenter.shared
+        guard colsApplied, bounds.width > 10 else { return }
+        scroll.frame = bounds
+        var order: [UUID?] = c.columns
+        if let pi = previewIndex {
+            order.removeAll { $0 == previewID }
+            order.insert(nil, at: min(pi, order.count))
+        }
+        let fr = frames(for: order)
+        let docW = max(bounds.width, fr.last.map { $0.maxX } ?? bounds.width)
+        doc.frame = NSRect(x: 0, y: 0, width: docW, height: bounds.height)
+        var real: [CGFloat] = []
+        let anim = animated
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = anim ? (M.reduceMotion ? 0.12 : 0.38) : 0
+            ctx.allowsImplicitAnimation = anim
+            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0, 0, 1)
+            for (i, id) in order.enumerated() {
+                guard let id, let cv = colViews[id] else { continue }
+                cv.isHidden = false
+                if entering.contains(where: { $0 === cv }) { cv.frame = fr[i]; fade(cv) }
+                else if anim { cv.animator().frame = fr[i] } else { cv.frame = fr[i] }
+            }
+        }
+        for (id, cv) in colViews where !order.contains(where: { $0 == id }) { cv.isHidden = true }
+        for (i, id) in order.enumerated() where id != nil { real.append(fr[i].width) }
+        columnWidths = real
+        // la colonne de passage : collée au bord droit de la zone, mêmes haut et bas
+        if let p = passView {
+            let f = NSRect(x: bounds.width - ColumnsCenter.passingWidth, y: 0, width: ColumnsCenter.passingWidth, height: bounds.height)
+            let entering = p.frame.minX >= bounds.width - 1 && animated          // son entrée est animée par `syncColumns`
+            if !entering { p.frame = f; passShadow.frame = f }
+        }
+        // le défilement reste dans la zone (la fenêtre a pu changer de taille)
+        let maxX = max(0, docW - bounds.width)
+        let cur = scroll.contentView.bounds.origin.x
+        if cur > maxX { scroll.contentView.scroll(to: NSPoint(x: maxX, y: 0)); scroll.reflectScrolledClipView(scroll.contentView) }
+        dropView.state.slot = slotRect(order: order, frames: fr)
+        scrolled()
+        raiseOverlays()
+    }
+
+    /// La place ouverte pendant un glisser, dans le repère de la zone (depuis le haut gauche).
+    private func slotRect(order: [UUID?], frames fr: [NSRect]) -> CGRect {
+        guard let i = order.firstIndex(where: { $0 == nil }), fr.indices.contains(i) else { return .zero }
+        return CGRect(x: fr[i].minX - scroll.contentView.bounds.origin.x, y: 0, width: fr[i].width, height: bounds.height)
+    }
+
+    // défilement : bords, vignettes, aimantation
+
+    private func scrolled() {
+        let x = scroll.contentView.bounds.origin.x
+        let maxX = max(0, doc.frame.width - bounds.width)
+        edges.update(canLeft: x > 1, canRight: x < maxX - 1)
+        var vis: [UUID: CGFloat] = [:]
+        for (id, cv) in colViews where !cv.isHidden {
+            let l = max(cv.frame.minX, x), r = min(cv.frame.maxX, x + bounds.width)
+            vis[id] = max(0, min(1, (r - l) / max(1, cv.frame.width)))
+        }
+        ColumnsCenter.shared.setVisibility(vis)
+    }
+
+    /// À la fin du mouvement, après l'inertie : l'origine s'anime jusqu'au bord gauche de la colonne la plus proche.
+    private func snap() {
+        let c = ColumnsCenter.shared
+        let lefts = c.columns.compactMap { colViews[$0]?.frame.minX }
+        guard !lefts.isEmpty else { return }
+        let x = scroll.contentView.bounds.origin.x, maxX = max(0, doc.frame.width - bounds.width)
+        let target = min(maxX, lefts.min { abs($0 - x) < abs($1 - x) } ?? x)
+        guard abs(target - x) > 0.5 else { return }
+        setOrigin(target, animated: true)
+    }
+
+    private func setOrigin(_ x: CGFloat, animated: Bool) {
+        let clip = scroll.contentView
+        if animated {
+            NSAnimationContext.runAnimationGroup({ ctx in
+                ctx.duration = M.reduceMotion ? 0.12 : 0.38
+                ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0, 0, 1)
+                clip.animator().setBoundsOrigin(NSPoint(x: x, y: 0))
+            }, completionHandler: { [weak self] in self?.scroll.reflectScrolledClipView(clip); self?.scrolled() })
+        } else {
+            clip.setBoundsOrigin(NSPoint(x: x, y: 0)); scroll.reflectScrolledClipView(clip); scrolled()
+        }
+    }
+
+    /// Montre une colonne : rien si elle est entièrement visible, sinon son bord gauche au bord de la zone.
+    func scrollTo(_ id: UUID, animated: Bool) {
+        guard colsApplied, let cv = colViews[id] else { return }
+        let x = scroll.contentView.bounds.origin.x, maxX = max(0, doc.frame.width - bounds.width)
+        if cv.frame.minX >= x - 0.5, cv.frame.maxX <= x + bounds.width + 0.5 { return }
+        setOrigin(min(maxX, max(0, cv.frame.minX)), animated: animated)
+    }
+
+    /// › et ‹ : jusqu'à la colonne suivante (ou précédente).
+    private func scrollStep(_ dir: Int) {
+        let lefts = ColumnsCenter.shared.columns.compactMap { colViews[$0]?.frame.minX }.sorted()
+        let x = scroll.contentView.bounds.origin.x, maxX = max(0, doc.frame.width - bounds.width)
+        let target = dir > 0 ? (lefts.first { $0 > x + 1 } ?? maxX) : (lefts.last { $0 < x - 1 } ?? 0)
+        setOrigin(min(maxX, max(0, target)), animated: true)
+    }
+
+    /// Essai `scroll:<dx>` : un défilement, puis l'aimantation.
+    func demoScroll(by dx: CGFloat) {
+        let x = scroll.contentView.bounds.origin.x, maxX = max(0, doc.frame.width - bounds.width)
+        setOrigin(min(maxX, max(0, x - dx)), animated: false)
+        snap()
+    }
+
+    /// Essais : chaque page visible d'une colonne est remplacée par son image ; `done` reçoit la fonction qui rend les vues web.
+    var dropActive: Bool { dropView.isActive }
+
+    func freezeColumns(_ ready: @escaping (_ thaw: @escaping () -> Void) -> Void) {
+        var targets = allColumnViews.compactMap { cv -> (NSView, WKWebView)? in
+            guard let wv = cv.web, !wv.isHidden, wv.superview === cv else { return nil }
+            return (cv, wv)
+        }
+        // une seule page : la page du compte choisi (sous la zone de dépôt, par exemple)
+        if !ColumnsCenter.shared.on, let wv = AppModel.shared.selected?.webView, wv.superview === self, !wv.isHidden { targets.append((self, wv)) }
+        var shots: [(NSView, WKWebView, NSImageView)] = []
+        let group = DispatchGroup()
+        for (cv, wv) in targets {
+            group.enter()
+            wv.takeSnapshot(with: nil) { img, _ in
+                if let img {
+                    let iv = NSImageView(frame: wv.frame)
+                    iv.image = img; iv.imageScaling = .scaleAxesIndependently
+                    shots.append((cv, wv, iv))
+                }
+                group.leave()
+            }
+        }
+        group.notify(queue: .main) {
+            for (cv, wv, iv) in shots { cv.addSubview(iv, positioned: .above, relativeTo: wv); wv.isHidden = true }
+            self.window?.displayIfNeeded()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                ready {
+                    for (_, wv, iv) in shots { iv.removeFromSuperview(); wv.isHidden = LockCenter.shared.isLocked(self.columnID(of: wv) ?? (AppModel.shared.selectedID ?? UUID())) }
+                    self.refreshVisibility()
+                }
+            }
+        }
+    }
+    private func columnID(of wv: WKWebView) -> UUID? { (wv.superview as? ColumnView)?.accountID }
+
+    // glisser-déposer : la place s'ouvre sous le pointeur
+
+    func syncDrop(dragging id: UUID?) { dropView.sync(dragging: id) }
+
+    func insertionIndex(atX x: CGFloat, excluding id: UUID?) -> Int {
+        let c = ColumnsCenter.shared
+        let ids = c.columns.filter { $0 != id }
+        let docX = x + scroll.contentView.bounds.origin.x
+        let fr = frames(for: ids)
+        return fr.firstIndex { docX < $0.midX } ?? ids.count
+    }
+
+    func dropPreview(index: Int?, id: UUID?) {
+        guard previewIndex != index || previewID != id else { return }
+        previewIndex = index; previewID = id
+        if index != nil {
+            dropView.state.mode = .insert
+            dropView.state.dropped = id.flatMap { ColumnsCenter.shared.account($0) }
+            dropView.state.moving = id.map { ColumnsCenter.shared.columns.contains($0) } ?? false
+        } else if ColumnsCenter.shared.on { dropView.state.mode = .none }
+        layoutColumns(animated: true)
+    }
+
+    // largeur minimale mesurée (même méthode que le coup d'œil)
+
+    /// Après le chargement d'une colonne : si le site déborde du format téléphone, sa largeur minimale est retenue (une mesure par compte et par lancement).
+    private func measureWidth(_ id: UUID) {
+        guard !measured.contains(id), let s = AppModel.shared.sessions[id], !s.isApp else { return }
+        measured.insert(id)
+        Task { @MainActor [weak self] in
+            for _ in 0..<40 where s.isLoading || s.webView == nil { try? await Task.sleep(for: .milliseconds(250)) }
+            try? await Task.sleep(for: .milliseconds(600))
+            guard let self, ColumnsCenter.shared.visibleIDs.contains(id), let wv = s.webView else { self?.measured.remove(id); return }
+            let r = try? await wv.evaluateJavaScript("[document.documentElement.scrollWidth, document.documentElement.clientWidth]")
+            guard let a = r as? [NSNumber], a.count == 2 else { return }
+            let sw = CGFloat(truncating: a[0]), cw = CGFloat(truncating: a[1])
+            guard sw > cw + 8 else { return }
+            ColumnsCenter.shared.setMinWidth(id, sw.rounded(.up))
+            Browser.debug("colonne : site large (\(Int(sw)) pt)")
+        }
+    }
+
+    /// « Recharger » dans une colonne refait la mesure.
+    func remeasure(_ id: UUID) {
+        measured.remove(id)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.measureWidth(id) }
+    }
+
+    // MARK: - synchronisation avec le modèle
+
     /// `lent` : les comptes dont la vue est prêtée au coup d'œil ; ils ne sont ni retirés ni replacés ici (la vue est dans le panneau).
+    /// En côte à côte, les comptes en colonne ou en passage sont dans leur `ColumnView` : on n'y touche pas non plus.
     func sync(_ items: [(UUID, WKWebView)], selected: UUID?, lent: Set<UUID> = []) {
         let live = Set(items.map { ObjectIdentifier($0.1) })
-        for sub in subviews where sub !== dim && sub !== tipView && sub !== veil && sub !== plateView && sub !== curtainView && !live.contains(ObjectIdentifier(sub)) { sub.removeFromSuperview() }
+        for sub in subviews where sub is WKWebView && !live.contains(ObjectIdentifier(sub)) { sub.removeFromSuperview() }
+        syncColumns()
+        let cols = ColumnsCenter.shared
+        let held = lent.union(cols.visibleIDs)
         let locked = LockCenter.shared.lockedIDs
-        for (id, wv) in items where !lent.contains(id) {
-            if wv.superview !== self { wv.frame = bounds; wv.autoresizingMask = [.width, .height]; addSubview(wv) }
+        for (id, wv) in items where !held.contains(id) {
+            if wv.superview !== self { wv.frame = bounds; wv.autoresizingMask = [.width, .height]; addSubview(wv, positioned: .below, relativeTo: nil) }
             wv.isHidden = (id != selected) || locked.contains(id)          // la vue d'un compte fermé reste chargée, mais cachée
         }
         if let selected, selected != lastSelected, items.contains(where: { $0.0 == selected }) {
@@ -868,17 +1283,21 @@ final class WebHostView: NSView {
         raiseOverlays()
     }
 
-    /// Recalcule tout de suite, sans attendre SwiftUI, ce qui se voit : les vues web, la plaque de verrou, le rideau.
+    /// Recalcule tout de suite, sans attendre SwiftUI, ce qui se voit : les vues web, les plaques de verrou, le rideau.
     func refreshVisibility() {
         let m = AppModel.shared, lock = LockCenter.shared
         let glance = Glance.shared
         for (id, s) in m.sessions {
-            guard let wv = s.webView, wv.superview === self, !glance.lent.contains(id) else { continue }
+            guard let wv = s.webView, !glance.lent.contains(id) else { continue }
+            if wv.superview is ColumnView { wv.isHidden = lock.isLocked(id); continue }
+            guard wv.superview === self else { continue }
             wv.isHidden = (id != m.selectedID) || lock.isLocked(id)
         }
-        let a = setPlate(m.selectedID.flatMap { lock.isLocked($0) && !glance.lent.contains($0) ? $0 : nil })
+        for cv in allColumnViews { cv.refreshOverlays() }
+        let single = !ColumnsCenter.shared.on
+        let a = setPlate(single ? m.selectedID.flatMap { lock.isLocked($0) && !glance.lent.contains($0) ? $0 : nil } : nil)
         let b = setCurtain(CurtainCenter.shared.drawn)
-        if curtainOn, curtainFor != m.selectedID { startCurtain() }
+        if curtainOn, single, curtainFor != m.selectedID { startCurtain() }
         raiseOverlays()
         if a || b { refocus() }          // le premier répondant ne bouge que si la plaque ou le rideau apparaît ou disparaît
     }
@@ -912,6 +1331,7 @@ final class WebHostView: NSView {
     }
 
     private func startCurtain() {
+        if ColumnsCenter.shared.on { startColumnsCurtain(); return }
         let m = AppModel.shared
         let id = m.selectedID
         curtainFor = id
@@ -930,24 +1350,80 @@ final class WebHostView: NSView {
         }
     }
 
-    /// Le premier répondant : le rideau, sinon la plaque d'un compte fermé, sinon la vue web du compte choisi (si la fenêtre est la fenêtre clé).
+    /// Une seule carte pour toute la zone : l'image floutée assemble les captures des colonnes visibles et ouvertes, chacune à sa place. Un compte
+    /// fermé n'est jamais capturé : son rectangle reste uni.
+    private func startColumnsCurtain() {
+        curtainFor = nil
+        if curtainView.superview !== self { curtainView.frame = bounds; curtainView.autoresizingMask = [.width, .height]; addSubview(curtainView) }
+        curtainView.show(solid: true)
+        raiseOverlays()
+        let lock = LockCenter.shared, lent = Glance.shared.lent
+        let size = bounds.size
+        var parts: [(NSRect, NSImage?, NSImage?)] = []        // cadre de la colonne, image de la page, image de l'en-tête
+        let group = DispatchGroup()
+        for cv in allColumnViews where !cv.isHidden {
+            let frame = cv.convert(cv.bounds, to: self)
+            let index = parts.count
+            parts.append((frame, nil, nil))
+            if lock.isLocked(cv.accountID) || lent.contains(cv.accountID) { continue }
+            parts[index].2 = cv.headerImage()
+            guard let wv = cv.web, !wv.isHidden else { continue }
+            group.enter()
+            let cfg = WKSnapshotConfiguration()
+            cfg.snapshotWidth = NSNumber(value: Double(max(100, cv.bounds.width / 2)))
+            wv.takeSnapshot(with: cfg) { img, _ in parts[index].1 = img; group.leave() }
+        }
+        group.notify(queue: .main) { [weak self] in
+            guard let self, self.curtainOn else { return }
+            let composed = NSImage(size: size, flipped: false) { rect in
+                Theme.chatNS.setFill(); rect.fill()
+                for (f, page, head) in parts {
+                    Theme.winNS.setFill()
+                    NSBezierPath(roundedRect: f, xRadius: M.cardRadius, yRadius: M.cardRadius).fill()
+                    if let page { page.draw(in: NSRect(x: f.minX, y: f.minY, width: f.width, height: max(0, f.height - ColumnsCenter.headerHeight))) }
+                    if let head { head.draw(in: NSRect(x: f.minX, y: f.maxY - ColumnsCenter.headerHeight, width: f.width, height: ColumnsCenter.headerHeight)) }
+                }
+                return true
+            }
+            self.curtainView.present(blurred: FeedVeilView.blur(composed, radius: 30))
+        }
+    }
+
+    /// Le premier répondant : le rideau, sinon la plaque d'un compte fermé (en colonnes, celle de la colonne active), sinon la vue web du compte
+    /// choisi (si la fenêtre est la fenêtre clé).
     func refocus() {
         guard let w = window else { return }
         if curtainOn { if w.firstResponder !== curtainView { w.makeFirstResponder(curtainView) }; return }
-        if let p = plateView, plateID != nil, !p.isHidden { if w.firstResponder !== p { w.makeFirstResponder(p) }; return }
-        guard w.isKeyWindow || w.firstResponder === curtainView || w.firstResponder === plateView,
-              let id = AppModel.shared.selectedID, !Glance.shared.lent.contains(id),
-              let wv = AppModel.shared.sessions[id]?.webView, wv.superview === self, !wv.isHidden else { return }
+        let id = AppModel.shared.selectedID
+        if ColumnsCenter.shared.on {
+            if let id, let plate = columnView(for: id)?.plate, !plate.isHidden { if w.firstResponder !== plate { w.makeFirstResponder(plate) }; return }
+        } else if let p = plateView, plateID != nil, !p.isHidden { if w.firstResponder !== p { w.makeFirstResponder(p) }; return }
+        guard w.isKeyWindow || w.firstResponder === curtainView || w.firstResponder === plateView || w.firstResponder is LockCoverHost,
+              let id, !Glance.shared.lent.contains(id),
+              let wv = AppModel.shared.sessions[id]?.webView, wv.superview === self || wv.superview is ColumnView, !wv.isHidden else { return }
         if w.firstResponder !== wv { w.makeFirstResponder(wv) }
     }
 
-    /// Le coup d'œil rend la vue web d'un compte : elle reprend la taille de la carte ; le clavier ne lui revient que si la fenêtre principale est clé.
-    func restore(_ id: UUID, _ wv: WKWebView, selected: UUID?) {
+    /// Le coup d'œil rend la vue web d'un compte : elle revient dans sa colonne (ou son passage), sinon dans la carte, à la taille de son cadre ;
+    /// le clavier ne lui revient que si la fenêtre principale est clé.
+    func home(_ id: UUID, _ wv: WKWebView) {
+        let selected = AppModel.shared.selectedID
+        if ColumnsCenter.shared.on, let cv = columnView(for: id) {
+            cv.attach(wv)
+            cv.refreshOverlays()
+            raiseOverlays()
+            if id == selected, let w = window, w.isKeyWindow { refocus() }
+        } else {
+            restore(id, wv, selected: selected)
+        }
+    }
+
+    private func restore(_ id: UUID, _ wv: WKWebView, selected: UUID?) {
         wv.removeFromSuperview()
         wv.frame = bounds
         wv.autoresizingMask = [.width, .height]
         wv.isHidden = (id != selected) || LockCenter.shared.isLocked(id)
-        addSubview(wv)
+        addSubview(wv, positioned: .below, relativeTo: nil)
         raiseOverlays()
         if id == selected, let w = window, w.isKeyWindow { refocus() }
     }

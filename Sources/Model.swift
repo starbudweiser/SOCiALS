@@ -66,6 +66,10 @@ final class AppModel: ObservableObject {
     /// Barre latérale réduite aux icônes (choix des réglages) ; `sidebarHidden` : barre entièrement masquée (bouton de la barre d'outils).
     @Published var compact: Bool { didSet { defaults.set(compact, forKey: "sidebarCompact") } }
     @Published var sidebarHidden: Bool { didSet { defaults.set(sidebarHidden, forKey: "sidebarHidden") } }
+    /// Côte à côte : la barre latérale passe en rail sans toucher au réglage `compact` (voir `ColumnsCenter`).
+    @Published var railForced = false
+    /// La barre est réduite aux icônes : par le réglage, ou pour laisser la place aux colonnes. Sert à toute la mise en page.
+    var isRail: Bool { compact || railForced }
 
     private var saveWork: DispatchWorkItem?
     private var timer: Timer?
@@ -82,6 +86,7 @@ final class AppModel: ObservableObject {
     /// Ouvre le résumé livré (L3) dans la zone de contenu : plus aucun compte n'est choisi.
     func openDigest(_ id: UUID) {
         guard PeopleStore.shared.liveDigest?.id == id else { return }
+        ColumnsCenter.shared.exit()              // le résumé occupe toute la zone : retour à une seule page
         sidebarView = .people
         selectedID = nil
         currentPersonID = nil
@@ -100,7 +105,7 @@ final class AppModel: ObservableObject {
     private init() {
         dnd = defaults.bool(forKey: "dnd")
         // essais : sans `--people`, la démonstration garde la vue Services de l'étape 2
-        sidebarView = DemoMode.enabled ? (DemoMode.peopleState != nil || DemoMode.bridge || DemoMode.calmState != nil || DemoMode.lockList ? .people : .services) : PeoplePrefs.startView
+        sidebarView = DemoMode.enabled ? (DemoMode.peopleState != nil || DemoMode.bridge || DemoMode.calmState != nil || DemoMode.lockList || DemoMode.columnsList ? .people : .services) : PeoplePrefs.startView
         // l'ancien réglage « sidebarCollapsed » (barre réduite) devient « sidebarCompact »
         compact = defaults.object(forKey: "sidebarCompact") as? Bool ?? defaults.bool(forKey: "sidebarCollapsed")
         sidebarHidden = defaults.bool(forKey: "sidebarHidden")
@@ -141,8 +146,9 @@ final class AppModel: ObservableObject {
         // vue Personnes au lancement : aucun compte choisi (la zone de contenu montre G6 ou G7) ; en démonstration, celui de la maquette
         selectedID = sidebarView == .people && !(DemoMode.enabled && saved != nil) ? nil : (saved ?? ordered.first?.id)
         PeopleStore.shared.load()
-        if DemoMode.enabled { DemoMode.decorate(self); if DemoMode.lockList { PeopleStore.shared.loadDemoLock(DemoMode.lockState ?? ""); DemoMode.pickLockPerson(self) } else if let st = DemoMode.peopleState { PeopleStore.shared.loadDemo(st); DemoMode.pickPerson(self, st) } else if let st = DemoMode.calmState { PeopleStore.shared.loadDemoCalm(st) } else if let st = DemoMode.glanceState { PeopleStore.shared.loadDemoGlance(st) } }
+        if DemoMode.enabled { DemoMode.decorate(self); if let st = DemoMode.columnsState { PeopleStore.shared.loadDemoColumns(st) } else if DemoMode.lockList { PeopleStore.shared.loadDemoLock(DemoMode.lockState ?? ""); DemoMode.pickLockPerson(self) } else if let st = DemoMode.peopleState { PeopleStore.shared.loadDemo(st); DemoMode.pickPerson(self, st) } else if let st = DemoMode.calmState { PeopleStore.shared.loadDemoCalm(st) } else if let st = DemoMode.glanceState { PeopleStore.shared.loadDemoGlance(st) } }
         selected?.wake()
+        if DemoMode.enabled { DemoMode.columnsSetup(self) } else { ColumnsCenter.shared.restoreOnLaunch() }          // SOCiALS rouvre en côte à côte s'il a été quitté ainsi
         if !DemoMode.enabled {
             // les services qui notifient se lancent un par un, sans écraser le démarrage
             let others = ordered.filter { $0.id != selectedID && $0.wantsNotifications && $0.notifications }
@@ -191,10 +197,14 @@ final class AppModel: ObservableObject {
     /// `launch` : choix volontaire de l'utilisateur (clic, ⌘K, ⌘chiffre) ; une application externe est alors lancée ou mise au premier plan.
     func select(_ id: UUID, launch: Bool = false) {
         guard let s = sessions[id] else { return }
+        let cols = ColumnsCenter.shared
+        if cols.on, s.isApp { cols.exit() }              // une application externe n'a jamais de colonne : retour à une seule page
+        if cols.on { cols.place(id, launch: launch) }    // une colonne devient active et se montre ; sinon, la colonne de passage
         selectedID = id
         lastServiceID = id
         selectedDigestID = nil
         if launch { currentPersonID = nil }          // un service choisi directement : la capsule de la personne s'efface
+        else if cols.on { currentPersonID = cols.person(in: id) }          // la colonne active porte sa personne
         s.lastActive = Date()
         s.wake()
         if launch, s.isApp { s.launchApp() }
@@ -246,6 +256,7 @@ final class AppModel: ObservableObject {
 
     func remove(_ id: UUID) {
         guard let s = sessions[id] else { return }
+        ColumnsCenter.shared.accountRemoved(id)          // le compte quitte ses colonnes et ses dispositions
         let wasSelected = selectedID == id
         s.hibernate()
         sessions[id] = nil
@@ -308,8 +319,9 @@ final class AppModel: ObservableObject {
         guard defaults.bool(forKey: "hibernate") else { return }
         let limit = Double(max(1, defaults.integer(forKey: "hibernateMinutes"))) * 60
         let keep = defaults.bool(forKey: "keepAwake")
+        let shown = ColumnsCenter.shared.visibleIDs          // les colonnes et le passage comptent comme le compte choisi
         for s in sessions.values where s.isLoaded {
-            if s.id == selectedID, mainWindowVisible, NSApp.isActive { s.lastActive = Date(); continue }
+            if s.id == selectedID || shown.contains(s.id), mainWindowVisible, NSApp.isActive { s.lastActive = Date(); continue }
             if Glance.shared.lent.contains(s.id) { s.lastActive = Date(); continue }          // prêtée au coup d'œil : ne s'endort jamais
             if keep, s.account.wantsNotifications, s.account.notifications { continue }
             if Date().timeIntervalSince(s.lastActive) > limit { s.hibernate() }
@@ -317,8 +329,11 @@ final class AppModel: ObservableObject {
     }
 
     func hibernateIdle() {
-        for s in sessions.values where s.isLoaded && s.id != selectedID && !Glance.shared.lent.contains(s.id) { s.hibernate() }
-        if !mainWindowVisible, let s = selected, !Glance.shared.lent.contains(s.id) { s.hibernate() }
+        let shown = ColumnsCenter.shared.visibleIDs
+        for s in sessions.values where s.isLoaded && s.id != selectedID && !shown.contains(s.id) && !Glance.shared.lent.contains(s.id) { s.hibernate() }
+        if !mainWindowVisible {
+            for id in shown.union(selectedID.map { [$0] } ?? []) where !Glance.shared.lent.contains(id) { sessions[id]?.hibernate() }
+        }
     }
 
     func toggleSidebar() { withAnimation(M.spring) { sidebarHidden.toggle() } }

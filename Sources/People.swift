@@ -567,10 +567,7 @@ final class PeopleStore: ObservableObject {
         guard let p = person(id) else { return }
         let m = AppModel.shared
         guard let target = targetAccount(for: p, account: account) else { return }
-        if !glance {
-            m.select(target, launch: true)
-            m.currentPersonID = id
-        }
+        if !glance { ColumnsCenter.shared.route(person: id, account: target) }          // hors côte à côte : le service s'ouvre, puis la personne
         if let i = index(id), people[i].state == .held || people[i].state == .digest {
             people[i].state = .waiting; people[i].digestID = nil; changed()          // elle quitte le résumé
         }
@@ -938,6 +935,34 @@ final class PeopleStore: ObservableObject {
             people = [karim, lea, atlas] + members
         }
         resetMoments()
+        changed()
+    }
+
+    /// La liste fictive du côte à côte (D1 à D5), à l'heure des maquettes : vendredi 13 novembre 18:06. Léa (WhatsApp), Karim (Messenger), l'équipe Atlas (Slack)
+    /// et Sophie (Instagram) attendent ; Julien (LinkedIn) attend en D4 (le passage) et reste rangé sinon.
+    func loadDemoColumns(_ state: String) {
+        guard DemoMode.enabled else { return }
+        let cal = Calendar.current
+        var c = DateComponents(); c.year = 2026; c.month = 11; c.day = 13; c.hour = 18; c.minute = 6
+        let now = cal.date(from: c) ?? Date()
+        PeopleClock.base = now
+        func at(_ h: Int, _ m: Int) -> Date { cal.date(bySettingHour: h, minute: m, second: 0, of: cal.startOfDay(for: now)) ?? now }
+        let acc = AppModel.shared.accounts
+        func person(_ key: String, _ name: String, tone: Int, count: Int, _ preview: String, _ last: Date, _ st: Person.State = .waiting) -> Person {
+            var i = Identity(accountID: acc.first { $0.key == key }?.id ?? UUID(), name: name)
+            i.count = count; i.preview = preview; i.last = last
+            var p = Person(identities: [i]); p.tone = tone; p.state = st; if st == .recent { p.date = last }
+            return p
+        }
+        PeoplePrefs.demoIntroShown = true
+        declined = []; digest = nil; heldAccounts = []; calmLog = []
+        CalmPrefs.mode = .now
+        let reading = ["four", "locked", "curtain", "glance"].contains(state)          // D1 : Karim est ouvert, sans compteur
+        people = [person("wa", "Léa Martin", tone: 0, count: 2, "J'ai réservé chez Fernand, 20 h 30.", at(18, 4)),
+                  person("ms", "Karim Benali", tone: 1, count: reading ? 0 : 1, "Tu passes à quelle heure ?", at(17, 52)),
+                  person("sl", "Équipe Atlas", tone: 3, count: 3, "Sophie : la démo passe à jeudi 10 h", at(17, 30)),
+                  person("ig", "Sophie Laurent", tone: 5, count: 0, "A envoyé un message", at(16, 12)),
+                  person("li", "Julien Dubois", tone: 2, count: 0, "Voici notre devis pour la refonte.", at(8, 42), state == "passing" ? .waiting : .recent)]
         changed()
     }
 

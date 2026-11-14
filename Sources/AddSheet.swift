@@ -171,7 +171,7 @@ struct AddSheet: View {
     var body: some View {
         ZStack(alignment: .top) {
             GeometryReader { g in
-                let left = M.contentLeft(hidden: model.sidebarHidden, compact: model.compact)
+                let left = M.contentLeft(hidden: model.sidebarHidden, compact: model.isRail)
                 Scrim(hole: model.accounts.isEmpty ? nil : CGRect(x: left, y: M.top, width: max(0, g.size.width - left - M.gap), height: max(0, g.size.height - M.top - M.gap))) { close() }
             }
             .ignoresSafeArea()
