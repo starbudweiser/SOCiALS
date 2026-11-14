@@ -17,4 +17,5 @@ DIST="$DIST" "$NOTARIZE" SOCiALS.app
 python3 /Volumes/SKYRIM/TOOLS/MAC/_tools/release_notes.py SOCiALS "$VERSION" --sha "$DIST/SOCiALS.zip.sha256" -o "$DIST/notes.md"
 gh release create "v$VERSION" "$DIST/SOCiALS.zip" "$DIST/SOCiALS.zip.sha256" --target main --title "SOCiALS $VERSION" --notes-file "$DIST/notes.md"
 rm -rf "$DIST"
+git fetch -q --tags origin || true          # l'étiquette de la publication numérote ensuite les builds locaux (build_app.sh)
 echo "✓ https://github.com/starbudweiser/SOCiALS/releases/tag/v$VERSION"
