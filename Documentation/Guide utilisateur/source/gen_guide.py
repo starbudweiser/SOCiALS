@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 HERE = pathlib.Path(__file__).resolve().parent
 GUIDE = HERE.parent
 ROOT = GUIDE.parent.parent
-VERSION = "1.8.0"
+VERSION = "1.9.0"
 ICON = (ROOT / "assets" / "SOCiALS_1024.png").as_uri()
 
 # ---------------------------------------------------------------- contenu
@@ -35,7 +35,9 @@ FR = dict(
                       ("06_ajout", "Ajouter un service (⌘N) : chaque compte garde sa propre session.")]),
             ("ul", ["Ajoutez plusieurs comptes d'un même service (par exemple Instagram « Perso » et « Pro ») : donnez-leur un libellé pour les distinguer.",
                     "La catégorie **Applis du Mac** ajoute une application installée (Slack, Discord…) : SOCiALS la lance ou la met au premier plan.",
-                    "Pour retirer un compte, ouvrez son menu dans la barre latérale ou Réglages › Services."]),
+                    "Pour retirer un compte, ouvrez son menu dans la barre latérale ou Réglages › Services.",
+                    "**Visite guidée** : proposée une fois après l'ajout du premier compte, en huit étapes (une minute environ). Elle se relance à tout moment par "
+                    "**Aide › Visite guidée de SOCiALS** (ou par le menu de l'icône de la barre de menus), et **Aide › Guide de l'utilisateur** ouvre ce guide."]),
         ]),
         ("La fenêtre", [
             ("fig", "01_services", "La vue Services : la barre latérale à gauche, la page du service à droite, les capsules en haut."),
@@ -175,7 +177,9 @@ EN = dict(
                       ("06_ajout", "Add a service (⌘N): each account keeps its own session.")]),
             ("ul", ["Add several accounts of the same service (for example Instagram “Personal” and “Work”): give them a label to tell them apart.",
                     "The **Mac apps** category adds an installed application (Slack, Discord…): SOCiALS launches it or brings it to the front.",
-                    "To remove an account, open its menu in the sidebar or go to Settings › Services."]),
+                    "To remove an account, open its menu in the sidebar or go to Settings › Services.",
+                    "**Guided tour**: offered once after you add your first account, in eight steps (about a minute). Start it again at any time from "
+                    "**Help › SOCiALS Guided Tour** (or from the menu bar icon's menu); **Help › User Guide** opens this guide."]),
         ]),
         ("The window", [
             ("fig", "01_services", "The Services view: the sidebar on the left, the service's page on the right, the capsules at the top."),

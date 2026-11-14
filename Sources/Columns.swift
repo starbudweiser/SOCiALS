@@ -1259,6 +1259,7 @@ struct PresentationCapsule: View {
             segment(columns: true, help: L.t("cols.side") + "  ⌥⌘C", enabled: cols.on || cols.canEnter) { cols.enter() }
         }
         .padding(3).frame(height: M.barItem)
+        .reportFrame(.present)          // la visite guidée y découpe son projecteur
         .glass(radius: M.barItem / 2)
         .accessibilityElement(children: .contain).accessibilityLabel(L.t("menu.view"))
     }

@@ -191,6 +191,11 @@ final class Presence: NSObject {
         menu.addItem(entry(L.t("mb.sleepidle"), #selector(sleepIdle), symbol: "cpu"))
         menu.addItem(.separator())
         menu.addItem(entry(L.t("mb.settings"), #selector(openSettings), key: ",", symbol: "slider.horizontal.3"))
+        // la barre de menus de l'appli n'existe pas quand SOCiALS n'est que dans la barre de menus du Mac : la visite et le guide sont aussi ici
+        let tour = entry(L.t("menu.tour"), #selector(startTour), symbol: "questionmark.circle")
+        tour.isEnabled = !model.accounts.isEmpty && !curtain
+        menu.addItem(tour)
+        menu.addItem(entry(L.t("menu.guide"), #selector(openGuide), symbol: "book"))
         menu.addItem(entry(L.t("mb.about"), #selector(openAbout)))
         menu.addItem(entry(L.t("mb.quit"), #selector(quit), key: "q"))
         return menu
@@ -225,6 +230,8 @@ final class Presence: NSObject {
     @objc private func sleepIdle() { AppModel.shared.hibernateIdle() }
     @objc private func openSettings() { AppDelegate.shared?.showSettings() }
     @objc private func openAbout() { About.show() }
+    @objc private func startTour() { TourCenter.shared.startFromMenu() }
+    @objc private func openGuide() { TourGuide.open() }
     @objc private func quit() { NSApp.terminate(nil) }
 
     // MARK: icône à visages (O1)

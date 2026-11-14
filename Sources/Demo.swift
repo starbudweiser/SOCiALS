@@ -16,11 +16,33 @@ enum DemoMode {
     }
 
     /// `--people <état>` : écran de la vue Personnes posé sur une liste fictive (list, later, merge, goto, intro, calm ; voir `PeopleStore.loadDemo`).
+    /// Les essais de la visite guidée partent de `list` (Léa Martin ouverte, comme dans les maquettes T1 à T4).
     static var peopleState: String? {
         let a = CommandLine.arguments
-        guard let i = a.firstIndex(of: "--people"), a.indices.contains(i + 1) else { return nil }
-        return a[i + 1]
+        if let i = a.firstIndex(of: "--people"), a.indices.contains(i + 1) { return a[i + 1] }
+        return tourList ? "list" : nil
     }
+    /// `--tour <n>` (1 à 9) : la visite guidée ouverte à l'étape n ; `--tour-act start,next,back,skip,esc,finish,open-guide,click:<bouton>` rejoue des gestes et
+    /// écrit l'état après chacun ; `--tour-offer [existing]` simule l'ajout du premier compte sur une base vide (ou le lancement sur une base qui a des comptes).
+    static var tourStep: Int? {
+        let a = CommandLine.arguments
+        guard let i = a.firstIndex(of: "--tour"), a.indices.contains(i + 1), let n = Int(a[i + 1]), (1 ... 9).contains(n) else { return nil }
+        return n
+    }
+    static var tourAct: [String] {
+        let a = CommandLine.arguments
+        guard let i = a.firstIndex(of: "--tour-act"), a.indices.contains(i + 1) else { return [] }
+        return a[i + 1].split(separator: ",").map(String.init)
+    }
+    static var tourOffer: String? {
+        let a = CommandLine.arguments
+        guard let i = a.firstIndex(of: "--tour-offer") else { return nil }
+        return a.indices.contains(i + 1) && !a[i + 1].hasPrefix("--") ? a[i + 1] : "empty"
+    }
+    static var tourList: Bool { tourStep != nil || CommandLine.arguments.contains("--tour-act") }
+    /// `--tour-services` : on part de la vue Services (la visite doit la remettre) ; `--tour-home` : aucune personne ni compte ouvert (l'accueil de la vue Personnes).
+    static var tourServices: Bool { CommandLine.arguments.contains("--tour-services") }
+    static var tourHome: Bool { CommandLine.arguments.contains("--tour-home") }
     /// `--people-ingest "Nom|clé|texte"` (autant de fois que voulu) : simule une notification reçue par le compte de cette clé.
     static var peopleIngests: [String] {
         let a = CommandLine.arguments
@@ -85,11 +107,13 @@ enum DemoMode {
     /// La personne ouverte par chaque état de la maquette : Léa Martin, avec le compte du dernier message.
     @MainActor static func pickPerson(_ m: AppModel, _ state: String) {
         guard ["list", "later", "merge", "goto"].contains(state), let p = PeopleStore.shared.people.first(where: { $0.displayName == "Léa Martin" }) else { return }
+        if tourHome { m.selectedID = nil; return }          // essais de la visite : l'accueil, sans personne ni compte ouvert
         m.currentPersonID = p.id
     }
 
     static func file() -> StoreFile {
         func a(_ k: String, _ l: String = "") -> Account { var x = Account(key: k, label: l); x.wantsNotifications = false; return x }
+        if tourOffer == "empty" { return StoreFile(accounts: [], selected: nil) }          // l'ajout du premier compte (`--tour-offer`)
         if columnsList {
             // D1 : Messenger, Instagram, Telegram et « Slack · Atlas » en colonnes ; WhatsApp · Pro, LinkedIn et Gmail restent sans colonne (D6 : les dispositions)
             let wa = a("wa", "Pro")

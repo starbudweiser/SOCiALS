@@ -76,7 +76,7 @@ final class AppModel: ObservableObject {
     private var lastLang = L.lang
     private var lastMode = ""
     /// Le dernier service choisi : revient quand on passe à la vue Services sans compte choisi.
-    private(set) var lastServiceID: UUID?
+    var lastServiceID: UUID?
 
     var mainWindowVisible: Bool { Presence.shared.mainWindow?.isVisible ?? false }
     var selected: ServiceSession? { selectedID.flatMap { sessions[$0] } }
@@ -105,7 +105,7 @@ final class AppModel: ObservableObject {
     private init() {
         dnd = defaults.bool(forKey: "dnd")
         // essais : sans `--people`, la démonstration garde la vue Services de l'étape 2
-        sidebarView = DemoMode.enabled ? (DemoMode.peopleState != nil || DemoMode.bridge || DemoMode.calmState != nil || DemoMode.lockList || DemoMode.columnsList ? .people : .services) : PeoplePrefs.startView
+        sidebarView = DemoMode.enabled ? (DemoMode.tourServices ? .services : DemoMode.peopleState != nil || DemoMode.bridge || DemoMode.calmState != nil || DemoMode.lockList || DemoMode.columnsList ? .people : .services) : PeoplePrefs.startView
         // l'ancien réglage « sidebarCollapsed » (barre réduite) devient « sidebarCompact »
         compact = defaults.object(forKey: "sidebarCompact") as? Bool ?? defaults.bool(forKey: "sidebarCollapsed")
         sidebarHidden = defaults.bool(forKey: "sidebarHidden")
@@ -244,6 +244,7 @@ final class AppModel: ObservableObject {
         makeSession(a)
         select(a.id)
         save()
+        if accounts.count == 1 { TourCenter.shared.firstAccountAdded() }          // la visite guidée est proposée une fois, après le premier compte
         return a
     }
 
@@ -614,7 +615,7 @@ final class FeedCenter: ObservableObject {
 
     /// F1 : à la première sélection d'un réseau minuté, l'astuce.
     func showTipIfNeeded() {
-        guard !FeedPrefs.tipShown, !(DemoMode.enabled && DemoMode.feedState != "tip"),
+        guard !FeedPrefs.tipShown, !TourCenter.shared.active, !(DemoMode.enabled && DemoMode.feedState != "tip"),
               let s = AppModel.shared.selected, s.account.feed == .timed, AppModel.shared.mainWindowVisible,
               session == nil, veil == nil, FeedBubbles.shared.kind == nil else { return }
         FeedPrefs.tipShown = true

@@ -264,6 +264,7 @@ struct PersonActions: View {
             segment("checkmark", L.t("people.done"), tint: done ? Color.accentColor : nil) { FeedBubbles.shared.dismiss(); store.done(person.id) }
         }
         .padding(3)
+        .reportFrame(.actions)          // la visite guidée y découpe son projecteur
         .glass(radius: 18)
     }
 }

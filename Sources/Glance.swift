@@ -230,6 +230,7 @@ final class Glance: ObservableObject {
 
     /// Ouvre le coup d'œil sur `person` (clic sur une bannière), sinon sur la première personne qui attend.
     func open(person: UUID? = nil, demoMode: Bool = false) {
+        TourCenter.shared.end(animated: false)          // la visite guidée se ferme d'abord
         if closing { finishClose() }
         if isOpen {                                    // déjà ouvert : un clic sur une bannière change la personne affichée
             if let id = person, let p = PeopleStore.shared.person(id) { show(p) }

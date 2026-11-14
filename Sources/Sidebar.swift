@@ -120,12 +120,15 @@ struct ExpandedContent: View {
                 Spacer(minLength: 0)
             } else {
                 search
-                viewSwitch
-                // sous le rideau : la liste passe en squelette (titres, recherche et sélecteur restent lisibles) et ne reçoit plus de clic
-                Group { if model.sidebarView == .people { PeopleList(model: model, query: query) } else { servicesList } }
-                    .redacted(reason: curtain.drawn ? .placeholder : [])
-                    .allowsHitTesting(!curtain.drawn)
-                    .accessibilityHidden(curtain.drawn)
+                VStack(spacing: 0) {
+                    viewSwitch
+                    // sous le rideau : la liste passe en squelette (titres, recherche et sélecteur restent lisibles) et ne reçoit plus de clic
+                    Group { if model.sidebarView == .people { PeopleList(model: model, query: query) } else { servicesList } }
+                        .redacted(reason: curtain.drawn ? .placeholder : [])
+                        .allowsHitTesting(!curtain.drawn)
+                        .accessibilityHidden(curtain.drawn)
+                }
+                .reportFrame(.peopleList)          // la visite guidée y découpe son projecteur (segment Personnes | Services et liste)
             }
             if model.sidebarView == .people && !model.accounts.isEmpty {
                 PeopleServicesStrip(model: model)
@@ -818,6 +821,7 @@ struct PeopleRail: View {
                 .redacted(reason: curtain.drawn ? .placeholder : [])
                 .allowsHitTesting(!curtain.drawn)
             }
+            .reportFrame(.peopleList)          // la visite guidée y découpe son projecteur (la liste du rail)
             VStack(spacing: 8) {
                 if !fresh.isEmpty { Rectangle().fill(Theme.sep).frame(width: 28, height: 0.5).padding(.bottom, 2) }
                 ForEach(fresh) { a in

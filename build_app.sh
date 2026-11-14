@@ -31,6 +31,11 @@ if [ ${#ARCHS[@]} -gt 1 ]; then lipo -create build/SOCiALS-arm64 build/SOCiALS-x
 sed -e "s/__ID__/$ID/g" -e "s/__NAME__/$NAME/g" -e "s/__VERSION__/$VERSION/g" -e "s/__BUILD__/$BUILD/g" Resources/Info.plist > "$APP/Contents/Info.plist"
 cp assets/SOCiALS.icns "$APP/Contents/Resources/AppIcon.icns"
 for l in Resources/*.lproj; do cp -R "$l" "$APP/Contents/Resources/"; done
+# le guide de l'utilisateur (PDF français et anglais) : ouvert par Aide › Guide de l'utilisateur et par la fin de la visite guidée
+mkdir -p "$APP/Contents/Resources/Guide"
+for g in "Documentation/Guide utilisateur/SOCiALS_Guide_utilisateur_FR.pdf" "Documentation/Guide utilisateur/SOCiALS_User_Guide_EN.pdf"; do
+  [ -f "$g" ] && cp "$g" "$APP/Contents/Resources/Guide/" || echo "ATTENTION : $g introuvable (le guide ne sera pas dans l'appli)"
+done
 rm -rf build
 
 SIGN="$TOOLS/MAC/_tools/sign_app.sh"

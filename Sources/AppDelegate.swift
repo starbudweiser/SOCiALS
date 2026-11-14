@@ -42,6 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if args.contains("--hidden") { AppModel.shared.sidebarHidden = true }
         if args.contains("--shown") { AppModel.shared.sidebarHidden = false }
         AppModel.shared.load()
+        TourCenter.shared.launchCheck()         // des comptes existent déjà : la visite guidée est marquée vue, sans rien proposer
         LockCenter.shared.start()               // inactivité, veille et verrouillage du Mac
         CurtainCenter.shared.start()            // un écran branché ou recopié tire le rideau
         watchLights()
@@ -60,11 +61,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         scheduleGlanceDemo()
         scheduleLockDemo()
         scheduleColumnsDemo()
+        scheduleTourDemo()
         if !silent { HotKeyCenter.shared.apply() }             // les raccourcis globaux, coup d'œil et rideau (jamais pendant un essai silencieux)
         let wantsCapture = arg("--capture") != nil || arg("--capture-settings") != nil || arg("--capture-about") != nil || arg("--hittest") != nil
-            || arg("--capture-glance") != nil || arg("--menu-icon-capture") != nil
+            || arg("--capture-glance") != nil || arg("--menu-icon-capture") != nil || arg("--capture-tour-bubble") != nil
         if wantsCapture { runCaptures() }
-        else if silent, DemoMode.enabled, arg("--columns-act") != nil || args.contains("--dump-menus") { openMainWindow() }          // essais du côte à côte : la fenêtre, derrière les autres
+        else if silent, DemoMode.enabled, arg("--columns-act") != nil || args.contains("--dump-menus") || DemoMode.tourList || DemoMode.tourOffer != nil { openMainWindow() }          // essais du côte à côte : la fenêtre, derrière les autres
         else if !silent && !launchedAsLoginItem { openMainWindow() }
     }
 
@@ -149,8 +151,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 if let col = c.columns.dropFirst().first { print("menu ⋯ d'une colonne (\(c.account(col)?.displayName ?? "")) : " + ColumnsMenus.describe(ColumnsMenus.columnMenu(col))) }
                 print("menu des dispositions (\(c.layoutName)) : " + ColumnsMenus.describe(ColumnsMenus.layoutMenu()))
                 print("menu du « + » : " + ColumnsMenus.describe(ColumnsMenus.addMenu()))
+                if let help = NSApp.helpMenu { help.update(); print("menu Aide (\(help.title)) : " + ColumnsMenus.describe(help) + " · helpMenu déclaré : " + (NSApp.mainMenu?.items.last?.submenu === help ? "oui, dernier menu" : "oui")) } else { print("menu Aide : introuvable") }
                 fflush(stdout)
                 NSApp.terminate(nil)
+            }
+        }
+    }
+
+    /// Essais de la visite guidée (avec `SOCIALS_DEMO=1`, jamais au premier plan) : `--tour <n>` l'ouvre à l'étape n (1 à 9) sur la liste fictive des maquettes T1 à T4
+    /// (avec `--capture`, l'image contient le panneau de la visite ; `--capture-tour-bubble` écrit celle du petit panneau de l'étape 6, avec `--status`),
+    /// `--tour-act start,next,back,skip,esc,finish,open-guide,click:<bouton>` rejoue des gestes (1,5 s entre deux) et écrit l'état après chacun,
+    /// `--tour-offer [existing]` simule l'ajout du premier compte sur une base vide, `--hittest "tour:next;tour:veil;tour:hole"` envoie un clic au panneau.
+    private func scheduleTourDemo() {
+        guard DemoMode.enabled else { return }
+        let t = TourCenter.shared
+        if let mode = DemoMode.tourOffer { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { t.demoOffer(mode) }; return }
+        let acts = DemoMode.tourAct
+        let quiet = arg("--capture") == nil && arg("--hittest") == nil && arg("--capture-settings") == nil
+        if let n = DemoMode.tourStep {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { t.start(at: n) }
+            if acts.isEmpty, quiet {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.8) { print("tour · \(t.stateLine)"); fflush(stdout); NSApp.terminate(nil) }
+            }
+        }
+        if !acts.isEmpty {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                t.demoRun(acts) {
+                    guard quiet else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { print("tour · fin : \(t.active ? t.stateLine : t.stateKey)"); fflush(stdout); NSApp.terminate(nil) }
+                }
             }
         }
     }
@@ -426,6 +455,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                     func glance(_ then: @escaping () -> Void) {
                         if let g = glancePath { MainActor.assumeIsolated { Glance.shared.capture(to: g, then: then) } } else { then() }
                     }
+                    if let p = arg("--capture-tour-bubble") { TourCenter.shared.captureIcon(to: p) }          // le petit panneau de l'étape 6
                     glance {
                         if let p = arg("--capture-about") {
                             let w = About.makeWindow(); w.orderBack(nil)
@@ -439,6 +469,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     /// Le milieu d'un bouton nommé, dans le repère de la fenêtre depuis le coin haut gauche.
     private func namedPoint(_ name: String, in w: NSWindow) -> NSPoint? {
+        if name.hasPrefix("tour:") { return TourCenter.shared.hitPoint(String(name.dropFirst(5))) }
         if name == "next" || name == "prev" { return WebHostView.current?.arrowCenter(forward: name == "next") }
         guard let v = ColumnsAnchors.views[name]?.view, v.window === w else { return nil }
         let r = v.convert(NSPoint(x: v.bounds.midX, y: v.bounds.midY), to: nil)
@@ -462,6 +493,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 chain.append("\(type(of: c)) [\(Int(f.minX)),\(Int(w.frame.height - f.maxY))  \(Int(f.width))×\(Int(f.height))]"); v = c.superview
             }
             print("hit \(part) : \(chain.joined(separator: " < "))")
+            if part.hasPrefix("tour:") { print(TourCenter.shared.probe(String(part.dropFirst(5)))); continue }          // un clic sur le panneau de la visite : ce qu'il change
             // la bulle ancrée, fenêtre fille : mêmes coordonnées (depuis le coin haut gauche de la fenêtre principale)
             if let p = FeedBubbles.shared.childPanel, let proot = p.contentView?.superview {
                 let sp = NSPoint(x: w.frame.minX + xy[0], y: w.frame.maxY - xy[1])
@@ -596,6 +628,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         ])
         main.addItem(win)
         NSApp.windowsMenu = win.submenu
+        // Aide : déclaré comme `helpMenu`, macOS y ajoute lui-même le champ de recherche ; le nom de l'appli n'a pas de couleur dans un menu
+        let help = menu(L.t("menu.help"), [
+            item(L.t("menu.tour"), #selector(startTour), target: me),
+            item(L.t("menu.guide"), #selector(openGuide), target: me),
+        ])
+        main.addItem(help)
+        NSApp.helpMenu = help.submenu
         NSApp.mainMenu = main
         menuNeedsUpdate(serviceMenu)
     }
@@ -629,6 +668,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if it === curtainItem { it.title = L.t(CurtainCenter.shared.drawn ? "curtain.lift" : "curtain.draw") }
         if it === columnsItem { it.state = ColumnsCenter.shared.on ? .on : .off; return ColumnsCenter.shared.on || ColumnsCenter.shared.canEnter }
         if it.action == #selector(lockAll) { return LockCenter.shared.anyOpen }
+        if it.action == #selector(startTour) { return !AppModel.shared.accounts.isEmpty && !CurtainCenter.shared.drawn }          // grisé sans aucun compte
         if [#selector(reload), #selector(goBack), #selector(goForward), #selector(zoomIn), #selector(zoomOut), #selector(zoomReset), #selector(sleepThis)].contains(it.action ?? Selector(("")))
         { return AppModel.shared.selected != nil }
         return true
@@ -650,6 +690,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     @objc private func toggleCurtain() { CurtainCenter.shared.toggle() }
     @objc private func toggleColumns() { Presence.shared.showMain(); ColumnsCenter.shared.toggle() }
     @objc private func lockAll() { LockCenter.shared.lockAll() }
+    @objc private func startTour() { TourCenter.shared.startFromMenu() }
+    @objc private func openGuide() { TourGuide.open() }
     @objc private func nextService() { AppModel.shared.selectNext(1) }
     @objc private func previousService() { AppModel.shared.selectNext(-1) }
     @objc private func pickNumbered(_ s: NSMenuItem) { AppModel.shared.selectIndex(s.tag); Presence.shared.showMain() }

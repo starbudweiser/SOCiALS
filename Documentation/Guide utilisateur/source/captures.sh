@@ -28,7 +28,8 @@ run() {  # run <sortie> <args…> : une instance neuve, données à part, arrêt
   local p=$!; for i in {1..80}; do kill -0 $p 2>/dev/null || break; sleep 0.5; done; kill $p 2>/dev/null
   rm -rf "$d"; [[ -s "$1" ]] && echo "ok  $1:t" || echo "MANQUE $1:t"
 }
-for L in ${@:-fr en}; do
+langs=(fr en); (( $# )) && langs=($@)
+for L in $langs; do
   o="$OUT/$L"; mkdir -p "$o"
   for k in ${(ok)S}; do run "$o/$k.png" ${=S[$k]} --capture "$o/$k.png"; done
   run "$o/11_coup_doeil.png" --glance open --capture-glance "$o/11_coup_doeil.png"

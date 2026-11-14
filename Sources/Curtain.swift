@@ -47,6 +47,7 @@ final class CurtainCenter: ObservableObject {
 
     func draw() {
         guard !drawn else { return }
+        TourCenter.shared.end(animated: false)               // la visite guidée se ferme d'abord (Passer), puis le rideau se tire
         drawn = true
         let m = AppModel.shared
         m.showQuick = false                                  // ⌘K est fermé, et désactivé tant que le rideau est tiré

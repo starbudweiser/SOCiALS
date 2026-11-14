@@ -22,6 +22,7 @@
 - **Le coup d'œil** : l'icône de la barre de menus montre les visages des trois dernières personnes qui vous attendent (ou leur nombre, ou la bulle seule : Réglages › Général) ; un clic, ou ⌥⌘Espace (modifiable) depuis n'importe quelle appli, ouvre un panneau où l'on répond dans la vraie page du service, sans quitter l'appli en cours et sans activer SOCiALS ; « Plus tard », « Fait », « Agrandir » (la personne s'ouvre dans la fenêtre). Clic droit : le menu. Un clic sur une bannière, fenêtre cachée, ouvre le coup d'œil sur la personne.
 - Icône dans la barre de menus (silhouette en couleur + visages) : fermer la fenêtre garde l'appli active.
 - Téléchargements, caméra et micro pour les appels, fenêtres de connexion (Google, Microsoft, Facebook…), zoom, ⌘K, ⌘1…⌘9.
+- **Visite guidée** : huit étapes d'une minute, proposées une seule fois après l'ajout du premier compte (carte d'accueil, puis un voile qui découpe l'élément présenté, une bulle, des cartes centrées quand il n'y a rien à montrer, « Vous êtes prêt » à la fin). Elle ne touche à aucune donnée : la vue et le compte affiché reviennent comme avant à la fin ou à « Passer ». Aide › Visite guidée de SOCiALS (ou le menu de l'icône) la relance ; Aide › Guide de l'utilisateur ouvre le PDF livré dans l'appli (`Contents/Resources/Guide`, français ou anglais selon la langue). → ou Entrée : suivant, ← : précédent, Échap : passer.
 - Interface en français, anglais, espagnol et italien selon la langue du Mac ; mise à jour automatique depuis les releases GitHub.
 
 ## Design
@@ -71,8 +72,15 @@ SOCIALS_DEMO=1 SOCIALS_DATA_DIR=/tmp/socials-test "SOCiALS DEV.app/Contents/MacO
   # --columns four|drop|insert|passing|narrow|locked|curtain|glance : le côte à côte sur la liste fictive des maquettes D1 à D5 (avec --size 1680x920, 1160x720 pour drop et narrow) ; --capture-settings … --tab 4 : D6
   #   --columns-act enter,exit,add:<clé>@<i>,remove:<clé>,move:<clé>@<i>,person:<nom>,key:<n>,keep,done,esc,max:<n>,save:<nom>,apply:<nom>,scroll:<dx>,glance:<clé>,relaunch,mem,sleep : joue une suite d'actions (1,5 s entre deux) et écrit l'état après chacune
   #   --dump-menus : écrit les entrées, raccourcis et états des menus de D7 (Présentation, ⋯ d'une colonne, dispositions, « + ») ; rien ne s'ouvre, rien n'est écrit dans les préférences
+  # --tour <1 à 9> : la visite guidée ouverte à l'étape n (1 = accueil T1, 2 = T2, 8 = T3, 9 = fin T4) sur la liste fictive des maquettes, Léa Martin ouverte ; avec --capture, l'image contient le panneau de la visite
+  #   --status --capture-tour-bubble sortie.png : le petit panneau de l'étape 6 (sous l'icône de la barre de menus)      --tour-services : on part de la vue Services      --tour-home : aucune personne ni compte ouvert
+  #   --tour-act start,next,back,skip,esc,finish,open-guide,click:<bouton> : rejoue des gestes (l'un après l'autre) et écrit après chacun l'étape, le cadre de l'élément, la bulle, la vue, le compte et la personne ;
+  #     boutons : start, later, next, back, skip, guide, finish, action (« Régler le calme… », « Protéger un compte… »), veil, hole (le voile et l'intérieur de la découpe ne doivent rien atteindre) ; à la fin l'état d'avant revient à l'identique
+  #   --tour-offer [existing] : l'ajout du premier compte sur une base vide (la visite est proposée une fois) ou le lancement sur une base qui a déjà des comptes (jamais proposée)
+  #   --dump-menus : écrit aussi le menu Aide
   # --hittest "x,y;x,y" : quelle vue reçoit le clic à ces points (depuis le coin haut gauche de la fenêtre) ; avec --capture-settings : dans la fenêtre des réglages
   #   en côte à côte, un nom remplace les coordonnées : more:<clé>, close:<clé>, later, done, keep, next, prev, plus, thumb:<i>, seg:single, seg:cols, layout
+  #   avec --tour <n> : tour:<bouton> (start, later, next, back, skip, guide, finish, action, veil, hole) envoie un clic au panneau de la visite et dit ce qu'il change
 "SOCiALS DEV.app/Contents/MacOS/SOCiALS" --icon-test icone.png  # icône de la barre de menus
 "SOCiALS DEV.app/Contents/MacOS/SOCiALS" --check-feed            # quels chemins comptent comme fil (Instagram, Facebook, X, LinkedIn)
 ```

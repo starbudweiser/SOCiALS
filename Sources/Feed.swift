@@ -19,14 +19,22 @@ enum FeedFormat {
 final class FeedAnchors {
     static let shared = FeedAnchors()
     /// `person` : la capsule de la personne (bulle « La même personne ? ») ; `later` : le segment « Plus tard » (bulle « Me le rappeler »).
+    /// Visite guidée : `peopleList` (le segment Personnes | Services et la liste), `actions` (la capsule Plus tard | Fait), `present` (la capsule de présentation).
     var identity = CGRect.zero, capsule = CGRect.zero, fil = CGRect.zero, person = CGRect.zero, later = CGRect.zero, goto = CGRect.zero, glanceLater = CGRect.zero
+    var peopleList = CGRect.zero, actions = CGRect.zero, present = CGRect.zero
     /// `glanceLater` : le bouton « Plus tard » du coup d'œil (repère du panneau, pas de la fenêtre principale).
-    enum Kind { case identity, capsule, fil, person, later, goto, glanceLater }
+    enum Kind { case identity, capsule, fil, person, later, goto, glanceLater, peopleList, actions, present }
     func set(_ k: Kind, _ r: CGRect) {
-        switch k { case .identity: identity = r; case .capsule: capsule = r; case .fil: fil = r; case .person: person = r; case .later: later = r; case .goto: goto = r; case .glanceLater: glanceLater = r }
+        switch k {
+        case .identity: identity = r; case .capsule: capsule = r; case .fil: fil = r; case .person: person = r; case .later: later = r; case .goto: goto = r
+        case .glanceLater: glanceLater = r; case .peopleList: peopleList = r; case .actions: actions = r; case .present: present = r
+        }
     }
     func rect(_ k: Kind) -> CGRect {
-        switch k { case .identity: return identity; case .capsule: return capsule; case .fil: return fil; case .person: return person; case .later: return later; case .goto: return goto; case .glanceLater: return glanceLater }
+        switch k {
+        case .identity: return identity; case .capsule: return capsule; case .fil: return fil; case .person: return person; case .later: return later; case .goto: return goto
+        case .glanceLater: return glanceLater; case .peopleList: return peopleList; case .actions: return actions; case .present: return present
+        }
     }
 }
 
