@@ -21,7 +21,7 @@ enum Prefs {
             "notificationsEnabled": true, "notifSound": true, "notifPreview": true, "allowMedia": true,
             "sidebarHidden": false, "dnd": false,
             "feedDuration": 10, "feedDailyLimit": 20, "feedOffDays": "", "feedTipShown": false,
-            "menuIcon": "faces", "glanceHotkey": "49,2304", "startView": "people", "sidebarView": "people", "peopleExitOnRead": true, "peopleRecentDays": 7, "peopleIntroShown": false,
+            "menuIcon": "faces", "glanceHotkey": "49,2304", "curtainHotkey": "15,2304", "lockDelay": 5, "lockHideNames": false, "curtainAuto": true, "curtainTouchID": false, "startView": "people", "sidebarView": "people", "peopleExitOnRead": true, "peopleRecentDays": 7, "peopleIntroShown": false,
         ])
     }
 }
@@ -100,7 +100,7 @@ final class AppModel: ObservableObject {
     private init() {
         dnd = defaults.bool(forKey: "dnd")
         // essais : sans `--people`, la démonstration garde la vue Services de l'étape 2
-        sidebarView = DemoMode.enabled ? (DemoMode.peopleState != nil || DemoMode.bridge || DemoMode.calmState != nil ? .people : .services) : PeoplePrefs.startView
+        sidebarView = DemoMode.enabled ? (DemoMode.peopleState != nil || DemoMode.bridge || DemoMode.calmState != nil || DemoMode.lockList ? .people : .services) : PeoplePrefs.startView
         // l'ancien réglage « sidebarCollapsed » (barre réduite) devient « sidebarCompact »
         compact = defaults.object(forKey: "sidebarCompact") as? Bool ?? defaults.bool(forKey: "sidebarCollapsed")
         sidebarHidden = defaults.bool(forKey: "sidebarHidden")
@@ -141,7 +141,7 @@ final class AppModel: ObservableObject {
         // vue Personnes au lancement : aucun compte choisi (la zone de contenu montre G6 ou G7) ; en démonstration, celui de la maquette
         selectedID = sidebarView == .people && !(DemoMode.enabled && saved != nil) ? nil : (saved ?? ordered.first?.id)
         PeopleStore.shared.load()
-        if DemoMode.enabled { DemoMode.decorate(self); if let st = DemoMode.peopleState { PeopleStore.shared.loadDemo(st); DemoMode.pickPerson(self, st) } else if let st = DemoMode.calmState { PeopleStore.shared.loadDemoCalm(st) } else if let st = DemoMode.glanceState { PeopleStore.shared.loadDemoGlance(st) } }
+        if DemoMode.enabled { DemoMode.decorate(self); if DemoMode.lockList { PeopleStore.shared.loadDemoLock(DemoMode.lockState ?? ""); DemoMode.pickLockPerson(self) } else if let st = DemoMode.peopleState { PeopleStore.shared.loadDemo(st); DemoMode.pickPerson(self, st) } else if let st = DemoMode.calmState { PeopleStore.shared.loadDemoCalm(st) } else if let st = DemoMode.glanceState { PeopleStore.shared.loadDemoGlance(st) } }
         selected?.wake()
         if !DemoMode.enabled {
             // les services qui notifient se lancent un par un, sans écraser le démarrage
@@ -200,6 +200,7 @@ final class AppModel: ObservableObject {
         if launch, s.isApp { s.launchApp() }
         scheduleSave()
         FeedCenter.shared.selectionChanged()
+        LockCenter.shared.selectionChanged()          // « En quittant le compte » : l'ancien se referme
     }
 
     /// Le segment Personnes | Services. Passer à Services sans compte choisi rouvre le dernier service.

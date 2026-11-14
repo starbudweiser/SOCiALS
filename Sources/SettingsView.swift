@@ -16,6 +16,7 @@ final class SettingsNav: ObservableObject {
     static let balance = SettingsTab.balance.rawValue
     static let people = SettingsTab.people.rawValue
     static let calm = SettingsTab.calm.rawValue
+    static let privacy = SettingsTab.privacy.rawValue
     @Published var tab = 0
 }
 
@@ -615,9 +616,61 @@ private struct PerfTab: View {
 
 private struct PrivacyTab: View {
     @ObservedObject var model: AppModel
+    @ObservedObject private var lock = LockCenter.shared
+    @ObservedObject private var curtain = CurtainCenter.shared
     @AppStorage("allowMedia") private var media = true
+
+    /// Tous les comptes sauf les applis externes.
+    private var protectable: [Account] { model.ordered.filter { !$0.isApp } }
+    private var delayOptions: [(Int, String)] {
+        LockCenter.delays.map { ($0, $0 == 0 ? L.t("pv.delay.leave") : $0 == 60 ? L.t("pv.delay.hour") : L.t("pv.delay.min", $0)) }
+    }
+
     var body: some View {
         VStack(spacing: 20) {
+            SGroup(title: L.t("pv.lock"), footnote: L.t("pv.lock.note")) {
+                if protectable.isEmpty {
+                    SRow { Text(L.t("svc.empty")).font(.system(size: 13)).foregroundStyle(Theme.text2); Spacer() }
+                } else {
+                    // l'onglet défile quand il y a beaucoup de comptes
+                    ScrollView(.vertical, showsIndicators: true) {
+                        VStack(spacing: 0) {
+                            ForEach(Array(protectable.enumerated()), id: \.element.id) { i, a in
+                                if i > 0 { SDivider() }
+                                SRow {
+                                    ServiceTile(account: a, icon: model.sessions[a.id]?.icon, size: 22)
+                                    (Text(a.displayName) + Text(a.label.isEmpty ? "" : " · \(a.label)")).font(.system(size: 13)).lineLimit(1)
+                                    Spacer(minLength: 8)
+                                    // protéger : aucune demande ; retirer : Touch ID d'abord, et l'interrupteur reste allumé si la demande échoue
+                                    Toggle("", isOn: Binding(get: { a.isProtected }, set: { lock.setProtected(a.id, $0) }))
+                                        .labelsHidden().toggleStyle(.switch).tint(Theme.green)
+                                        .accessibilityLabel(L.t("lock.menu.protect") + " " + lock.name(a.id))
+                                }
+                            }
+                        }
+                    }
+                    .frame(maxHeight: 252)
+                    SDivider()
+                }
+                SRow {
+                    LabelBlock(title: L.t("pv.relock"), subtitle: L.t("pv.relock.sub"))
+                    Spacer(minLength: 8)
+                    PopupPill(options: delayOptions, selection: $lock.delay)
+                }
+                SDivider()
+                SRow { SwitchRow(title: L.t("pv.hidenames"), subtitle: L.t("pv.hidenames.sub"), isOn: $lock.hideNames) }
+            }
+            SGroup(title: L.t("pv.curtain")) {
+                SRow {
+                    LabelBlock(title: L.t("pv.curtain.key"), subtitle: L.t("pv.curtain.key.sub"))
+                    Spacer(minLength: 8)
+                    ShortcutField(slot: .curtain)
+                }
+                SDivider()
+                SRow { SwitchRow(title: L.t("pv.curtain.auto"), subtitle: L.t("pv.curtain.auto.sub"), isOn: $curtain.auto) }
+                SDivider()
+                SRow { SwitchRow(title: L.t("pv.curtain.touchid"), isOn: $curtain.touchID) }
+            }
             SGroup(title: L.t("pv.group"), footnote: L.t("pv.text")) {
                 SRow { SwitchRow(title: L.t("pv.media"), subtitle: L.t("pv.media.sub"), isOn: $media) }
                 SDivider()

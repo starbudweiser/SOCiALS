@@ -15,7 +15,9 @@ struct Chord: Equatable {
     var mods: Int
 
     static let defaultStorage = "49,2304"           // ⌥⌘Espace
-    static var stored: Chord? { parse(UserDefaults.standard.string(forKey: "glanceHotkey") ?? defaultStorage) }
+    static var stored: Chord? { current(.glance) }
+    /// L'accord enregistré pour un emplacement (coup d'œil ou rideau) ; nil : aucun raccourci.
+    static func current(_ slot: HotKeySlot) -> Chord? { parse(UserDefaults.standard.string(forKey: slot.key) ?? slot.defaultStorage) }
     var storage: String { "\(code),\(mods)" }
 
     static func parse(_ s: String) -> Chord? {
@@ -72,18 +74,31 @@ struct Chord: Equatable {
     }
 }
 
-private let hotKeyHandler: EventHandlerUPP = { _, _, _ in
-    DispatchQueue.main.async { MainActor.assumeIsolated { Glance.shared.toggle(fromHotkey: true) } }
+/// Les deux raccourcis globaux se partagent un seul gestionnaire Carbon ; l'emplacement se lit dans la signature de l'identifiant.
+enum HotKeySlot: Int, CaseIterable {
+    case glance, curtain
+    /// « SOC1 » : le coup d'œil ; « SOC2 » : le rideau.
+    var signature: OSType { self == .glance ? 0x534F4331 : 0x534F4332 }
+    var key: String { self == .glance ? "glanceHotkey" : "curtainHotkey" }
+    var defaultStorage: String { self == .glance ? "49,2304" : "15,2304" }          // ⌥⌘Espace ; ⌥⌘R
+}
+
+private let hotKeyHandler: EventHandlerUPP = { _, event, _ in
+    var id = EventHotKeyID()
+    let st = GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &id)
+    guard st == noErr else { return OSStatus(eventNotHandledErr) }
+    let curtain = id.signature == HotKeySlot.curtain.signature
+    DispatchQueue.main.async { MainActor.assumeIsolated { if curtain { CurtainCenter.shared.toggle() } else { Glance.shared.toggle(fromHotkey: true) } } }
     return noErr
 }
 
-/// Le raccourci global, par `RegisterEventHotKey` (Carbon) : aucune autorisation d'accessibilité.
+/// Les raccourcis globaux, par `RegisterEventHotKey` (Carbon) : aucune autorisation d'accessibilité.
 @MainActor
 final class HotKeyCenter {
     static let shared = HotKeyCenter()
-    private var ref: EventHotKeyRef?
+    private var refs: [HotKeySlot: EventHotKeyRef] = [:]
     private var installed = false
-    private var current: Chord?
+    private var current: [HotKeySlot: Chord] = [:]
     private var serial: UInt32 = 0
 
     private func install() {
@@ -93,29 +108,30 @@ final class HotKeyCenter {
         _ = InstallEventHandler(GetApplicationEventTarget(), hotKeyHandler, 1, &spec, nil, nil)
     }
 
-    /// Enregistre le réglage au lancement.
+    /// Enregistre les réglages au lancement.
     func apply() {
-        guard let c = Chord.stored else { return }
-        _ = set(c, persist: false)
+        for slot in HotKeySlot.allCases { if let c = Chord.current(slot) { _ = set(c, slot: slot, persist: false) } }
     }
 
-    /// Enregistre un nouvel accord ; l'ancien est gardé si le système le refuse. `nil` : plus de raccourci.
+    /// Enregistre un nouvel accord ; l'ancien est gardé si le système le refuse, ou si l'autre emplacement l'a déjà. `nil` : plus de raccourci.
     @discardableResult
-    func set(_ chord: Chord?, persist: Bool = true) -> Bool {
+    func set(_ chord: Chord?, slot: HotKeySlot = .glance, persist: Bool = true) -> Bool {
         install()
-        if chord == current, chord != nil { return true }
+        if chord == current[slot], chord != nil { return true }
+        if let c = chord, HotKeySlot.allCases.contains(where: { $0 != slot && Chord.current($0) == c }) { return false }
         var newRef: EventHotKeyRef?
         if let c = chord {
             serial += 1
-            let id = EventHotKeyID(signature: OSType(0x534F4331), id: serial)          // « SOC1 »
+            let id = EventHotKeyID(signature: slot.signature, id: serial)
             let st = RegisterEventHotKey(UInt32(c.code), UInt32(c.mods), id, GetApplicationEventTarget(), 0, &newRef)
             guard st == noErr, newRef != nil else { return false }
         }
-        if let r = ref { UnregisterEventHotKey(r) }
-        ref = newRef
-        current = chord
-        if persist { UserDefaults.standard.set(chord?.storage ?? "", forKey: "glanceHotkey") }
+        if let r = refs[slot] { UnregisterEventHotKey(r) }
+        refs[slot] = newRef
+        current[slot] = chord
+        if persist { UserDefaults.standard.set(chord?.storage ?? "", forKey: slot.key) }
         Presence.shared.refresh()
+        AppDelegate.shared?.buildMenus()
         return true
     }
 }
@@ -222,7 +238,7 @@ final class Glance: ObservableObject {
         measureAnchor()
         let store = PeopleStore.shared
         appName = demo ? "Rédaction" : (NSWorkspace.shared.frontmostApplication?.localizedName ?? "SOCiALS")
-        let first = person.flatMap { store.person($0) } ?? store.waiting.first
+        let first = CurtainCenter.shared.drawn ? nil : person.flatMap { store.person($0) } ?? store.waiting.first
         shownID = nil; shownAccount = nil; pageWide = nil
         isOpen = true
 
@@ -369,6 +385,7 @@ final class Glance: ObservableObject {
     /// Affiche une personne à droite : la vue web de son compte est prêtée au panneau.
     func show(_ p: Person, initial: Bool = false) {
         let store = PeopleStore.shared, model = AppModel.shared
+        guard !CurtainCenter.shared.drawn else { return }
         FeedBubbles.shared.dismiss(animated: false)
         measureToken += 1
         let target = store.targetAccount(for: p)
@@ -377,6 +394,7 @@ final class Glance: ObservableObject {
         shownWasWaiting = p.state == .waiting
         shownAccount = target
         guard let target, let s = model.sessions[target], !s.isApp else { pageWide = nil; return }
+        if LockCenter.shared.isLocked(target) { pageWide = nil; return }          // la vue web n'est jamais prêtée tant que le compte est fermé
         pageWide = wideCache[target]
         lentWasAsleep = !s.isLoaded
         s.wake()                                           // une session endormie est éveillée avant d'être prêtée
@@ -447,7 +465,7 @@ final class Glance: ObservableObject {
 
     /// « Plus tard » et « Fait » rangent la personne : la suivante s'affiche, ou O3. Quelqu'un écrit pendant O3 : sa page s'affiche.
     private func peopleChanged() {
-        guard isOpen, !closing else { return }
+        guard isOpen, !closing, !CurtainCenter.shared.drawn else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self, self.isOpen, !self.closing else { return }
             let store = PeopleStore.shared
@@ -470,6 +488,31 @@ final class Glance: ObservableObject {
         FeedBubbles.shared.dismiss(animated: false)
         returnView()
         shownID = nil; shownAccount = nil; pageWide = nil
+    }
+
+    // MARK: verrou et rideau (étape 6)
+
+    /// Le rideau se tire : la vue prêtée est rendue, le panneau passe au panneau réduit du rideau.
+    func curtainDrawn() {
+        guard isOpen else { return }
+        measureToken += 1
+        FeedBubbles.shared.dismiss(animated: false)
+        returnView()
+        shownID = nil; shownAccount = nil; pageWide = nil
+    }
+
+    /// Le compte affiché vient de se fermer : la vue est rendue à la fenêtre (cachée par le verrou) et la plaque réduite prend sa place.
+    func accountLocked(_ id: UUID) {
+        guard shownAccount == id else { return }
+        measureToken += 1
+        returnView()
+        objectWillChange.send()
+    }
+
+    /// Touch ID a ouvert le compte affiché : la vue web est prêtée comme à l'étape 5.
+    func accountUnlocked(_ id: UUID) {
+        guard isOpen, shownAccount == id, let pid = shownID, let p = PeopleStore.shared.person(pid) else { return }
+        show(p)
     }
 
     // MARK: actions
@@ -514,6 +557,7 @@ final class Glance: ObservableObject {
 // MARK: - Contenu du panneau
 
 struct GlanceRoot: View {
+    @ObservedObject private var curtain = CurtainCenter.shared
     @ObservedObject private var glance = Glance.shared
     @ObservedObject private var store = PeopleStore.shared
     @ObservedObject private var model = AppModel.shared
@@ -522,9 +566,15 @@ struct GlanceRoot: View {
     var body: some View {
         let hasPage = glance.hasPage
         let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
-        HStack(spacing: 0) {
-            if glance.isWide { GlanceRail().frame(width: Glance.railWidth) } else { GlanceColumn(hasPage: hasPage).frame(width: hasPage ? Glance.columnWidth : 320) }
-            if hasPage { GlanceRight().frame(width: glance.pageWidth) }
+        Group {
+            if curtain.drawn {
+                CurtainPanel()                                  // V4 : le rideau est tiré, ni liste ni page
+            } else {
+                HStack(spacing: 0) {
+                    if glance.isWide { GlanceRail().frame(width: Glance.railWidth) } else { GlanceColumn(hasPage: hasPage).frame(width: hasPage ? Glance.columnWidth : 320) }
+                    if hasPage { GlanceRight().frame(width: glance.pageWidth) }
+                }
+            }
         }
         .frame(height: hasPage ? Glance.height : nil)
         .fixedSize(horizontal: true, vertical: !hasPage)
@@ -594,6 +644,7 @@ private struct GlanceColumn: View {
     @ObservedObject private var glance = Glance.shared
     @ObservedObject private var store = PeopleStore.shared
     @ObservedObject private var model = AppModel.shared
+    @ObservedObject private var lock = LockCenter.shared
 
     /// Le résumé livré non rangé (O2) : pile d'avatars de 24, « Résumé de 18 h », « 6 personnes, 9 messages », chevron ; un clic l'ouvre dans la fenêtre.
     private func digestRow(_ live: Digest) -> some View {
@@ -602,6 +653,15 @@ private struct GlanceColumn: View {
 
     private func row(_ p: Person, big: Bool) -> some View {
         PersonRow(model: model, person: p, big: big, pickedID: glance.shownID) { glance.show($0) }
+    }
+
+    /// Une personne, ou (noms masqués) la ligne d'un compte fermé : un clic affiche sa plaque réduite.
+    @ViewBuilder private func item(_ it: ListItem) -> some View {
+        switch it {
+        case .person(let p): row(p, big: true)
+        case .locked(let g):
+            LockedAccountRowView(group: g, picked: glance.shownAccount == g.accountID) { if let p = g.people.first { glance.show(p) } }
+        }
     }
 
     var body: some View {
@@ -619,7 +679,7 @@ private struct GlanceColumn: View {
             .padding(.horizontal, 6).padding(.bottom, 10)
             // la liste ne défile que s'il y a trop de monde pour la hauteur du panneau (5 lignes de 54 et le résumé tiennent sans défiler)
             let rows = VStack(spacing: 0) {
-                ForEach(waiting) { row($0, big: true) }
+                ForEach(lock.grouped(waiting)) { item($0) }
                 if let live = store.liveDigest {
                     Rectangle().fill(Theme.sep).frame(height: 0.5).padding(.horizontal, 10).padding(.vertical, 8)
                     digestRow(live)
@@ -636,7 +696,7 @@ private struct GlanceColumn: View {
     // O3
     private var calm: some View {
         let next = store.nextSummary
-        let recent = Array(store.recent.prefix(5))
+        let recent = Array(lock.visible(store.recent).prefix(5))
         return VStack(alignment: .leading, spacing: 0) {
             VStack(spacing: 0) {
                 Circle().fill(Color(red: 48 / 255, green: 209 / 255, blue: 88 / 255).opacity(0.18)).frame(width: 52, height: 52)
@@ -676,9 +736,10 @@ private struct GlanceColumn: View {
 private struct GlanceRail: View {
     @ObservedObject private var glance = Glance.shared
     @ObservedObject private var store = PeopleStore.shared
+    @ObservedObject private var lock = LockCenter.shared
 
     var body: some View {
-        let people = store.waiting.isEmpty ? Array(store.recent.prefix(5)) : store.waiting
+        let people = lock.visible(store.waiting.isEmpty ? Array(store.recent.prefix(5)) : store.waiting)
         VStack(spacing: 6) {
             ForEach(people) { p in
                 PersonAvatar(person: p, size: 36, badge: 15)
@@ -709,6 +770,7 @@ private struct GlanceRail: View {
 private struct GlanceRight: View {
     @ObservedObject private var glance = Glance.shared
     @ObservedObject private var bubbles = FeedBubbles.shared
+    @ObservedObject private var lock = LockCenter.shared
 
     private func pill(_ symbol: String, _ title: String, pressed: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -751,7 +813,9 @@ private struct GlanceRight: View {
                     if let s = glance.session { ProgressLine(session: s) }
                 }
             }
-            PageSlot().frame(maxWidth: .infinity, maxHeight: .infinity)
+            // un compte fermé : la plaque réduite, jamais la page (sa vue web n'est pas prêtée)
+            if let acc, lock.isLocked(acc.id) { LockPlate(accountID: acc.id, reduced: true).frame(maxWidth: .infinity, maxHeight: .infinity) }
+            else { PageSlot().frame(maxWidth: .infinity, maxHeight: .infinity) }
             Text(L.t("glance.esc")).font(.system(size: 11)).foregroundStyle(Theme.text3).frame(maxWidth: .infinity).frame(height: 28)
                 .overlay(alignment: .top) { Rectangle().fill(Theme.sep).frame(height: 0.5) }
         }
@@ -765,10 +829,16 @@ private struct GlanceRight: View {
 /// Touches en capsules de 24 (`fill2`, rayon 6, 12/600). Un clic enregistre le prochain accord (au moins ⌘, ⌥ ou ⌃) ; Échap annule ;
 /// retour arrière efface ; un accord refusé par le système fait trembler le champ, qui garde l'ancien.
 struct ShortcutField: View {
-    @AppStorage("glanceHotkey") private var stored = Chord.defaultStorage
+    let slot: HotKeySlot
+    @AppStorage private var stored: String
     @State private var recording = false
     @State private var shake: CGFloat = 0
     @State private var monitor: Any?
+
+    init(slot: HotKeySlot = .glance) {
+        self.slot = slot
+        _stored = AppStorage(wrappedValue: slot.defaultStorage, slot.key)
+    }
 
     private struct Shake: GeometryEffect {
         var amount: CGFloat
@@ -801,7 +871,7 @@ struct ShortcutField: View {
         .onTapGesture { recording ? stop() : start() }
         .onDisappear { stop() }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L.t("set.glance.title"))
+        .accessibilityLabel(L.t(slot == .glance ? "set.glance.title" : "pv.curtain.key"))
         .accessibilityValue(Chord.parse(stored)?.symbols.joined(separator: " ") ?? L.t("set.glance.none"))
         .accessibilityAddTraits(.isButton)
     }
@@ -823,13 +893,13 @@ struct ShortcutField: View {
         guard recording else { return false }
         if e.keyCode == 53 { stop(); return true }                              // Échap : annule
         if e.keyCode == 51 || e.keyCode == 117 {                                // retour arrière : plus de raccourci
-            HotKeyCenter.shared.set(nil)
+            HotKeyCenter.shared.set(nil, slot: slot)
             stop(); return true
         }
         let mods = Chord.carbon(e.modifierFlags.intersection(.deviceIndependentFlagsMask))
         guard mods & (cmdKey | optionKey | controlKey) != 0 else { return true }   // il faut au moins ⌘, ⌥ ou ⌃
         let c = Chord(code: Int(e.keyCode), mods: mods)
-        if HotKeyCenter.shared.set(c) { stop() }
+        if HotKeyCenter.shared.set(c, slot: slot) { stop() }
         else { withAnimation(.linear(duration: 0.4)) { shake += 1 } }                // déjà pris : le champ tremble et garde l'ancien
         return true
     }

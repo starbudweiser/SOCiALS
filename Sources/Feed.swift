@@ -626,11 +626,11 @@ final class FeedVeilView: NSView {
         NSAnimationContext.runAnimationGroup { $0.duration = M.reduceMotion ? 0.2 : 0.35; animator().alphaValue = 1 }
     }
 
-    /// Flou gaussien de rayon 22 (comme `blur(22px)` de la maquette), bords étendus pour ne pas s'éclaircir.
-    static func blur(_ img: NSImage) -> NSImage? {
+    /// Flou gaussien de rayon 22 par défaut (comme `blur(22px)` de la maquette), 30 pour le rideau, bords étendus pour ne pas s'éclaircir.
+    static func blur(_ img: NSImage, radius: CGFloat = 22) -> NSImage? {
         guard let tiff = img.tiffRepresentation, let ci = CIImage(data: tiff) else { return nil }
         let k = ci.extent.width / max(1, img.size.width)
-        let out = ci.clampedToExtent().applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: 22 * k]).cropped(to: ci.extent)
+        let out = ci.clampedToExtent().applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: radius * k]).cropped(to: ci.extent)
         guard let cg = CIContext().createCGImage(out, from: ci.extent) else { return nil }
         return NSImage(cgImage: cg, size: img.size)
     }

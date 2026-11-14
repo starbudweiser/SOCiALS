@@ -161,6 +161,8 @@ struct Account: Codable, Identifiable, Equatable {
     var calm: CalmRule?
     /// Quand l'exception a été posée : l'ordre des exceptions dans Réglages › Le calme.
     var calmSince: Date?
+    /// Protégé par Touch ID (étape 6) : fermé au lancement, il ne montre ni sa page, ni le texte, ni les images de ses messages tant qu'il n'est pas ouvert.
+    var protected: Bool?
 
     init(key: String, label: String = "", url: String? = nil, name: String? = nil) {
         self.key = key; self.label = label; self.url = url; self.name = name
@@ -182,6 +184,7 @@ struct Account: Codable, Identifiable, Equatable {
         inPeople = try c.decodeIfPresent(Bool.self, forKey: .inPeople)
         calm = try c.decodeIfPresent(CalmRule.self, forKey: .calm)
         calmSince = try c.decodeIfPresent(Date.self, forKey: .calmSince)
+        protected = try c.decodeIfPresent(Bool.self, forKey: .protected)
     }
 
     var def: ServiceDef? { Catalog.def(key) }
@@ -190,6 +193,8 @@ struct Account: Codable, Identifiable, Equatable {
     /// Suivi par défaut : tout sauf les boîtes mail (Gmail, Outlook) ; jamais les applis du Mac.
     var followsPeople: Bool { canFollowPeople && (inPeople ?? !(key == "gl" || key == "ol")) }
     var isApp: Bool { key == "app" || def?.isApp == true }
+    /// Un compte protégé par le verrou (jamais une application externe). Sa version « ouverte » ou « fermée » vit dans `LockCenter`.
+    var isProtected: Bool { !isApp && protected == true }
     var displayName: String { name ?? def?.name ?? key }
     var category: Category { def?.cat ?? .other }
     var startURL: URL { URL(string: url ?? def?.url ?? "") ?? URL(string: "about:blank")! }

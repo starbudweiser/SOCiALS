@@ -65,15 +65,20 @@ final class Presence: NSObject {
         let d = UserDefaults.standard
         let style = d.string(forKey: "badgeStyle") ?? "count"
         let n = model.badgeCount
+        let curtain = CurtainCenter.shared.drawn
         if let b = item?.button {
             let waiting = PeopleStore.shared.waiting
+            // les noms masqués d'un compte fermé n'ont pas de visage dans l'icône
+            let faces = LockCenter.shared.visible(waiting)
             let dark = b.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             let mode = MenuIconStyle.current
             b.attributedTitle = NSAttributedString(string: "")
-            if model.dnd {
+            if curtain {
+                b.image = Self.menuIcon(people: [], dnd: false, dark: dark, curtain: true)          // la bulle, puis l'œil barré : ni visage ni nombre
+            } else if model.dnd {
                 b.image = Self.menuIcon(people: [], dnd: true, dark: dark)
-            } else if mode == .faces, !waiting.isEmpty {
-                b.image = Self.menuIcon(people: waiting, dnd: false, dark: dark)
+            } else if mode == .faces, !faces.isEmpty {
+                b.image = Self.menuIcon(people: faces, dnd: false, dark: dark)
             } else {
                 b.image = Self.silhouette(22)
                 if mode == .count, !waiting.isEmpty {
@@ -81,9 +86,9 @@ final class Presence: NSObject {
                 }
             }
             b.imagePosition = b.attributedTitle.length > 0 ? .imageLeading : .imageOnly
-            b.toolTip = waiting.isEmpty || model.dnd ? L.t("people.calm") : (waiting.count == 1 ? L.t("glance.waiting.1") : L.t("glance.waiting.n", waiting.count))
+            b.toolTip = curtain ? L.t("curtain.title") : waiting.isEmpty || model.dnd ? L.t("people.calm") : (waiting.count == 1 ? L.t("glance.waiting.1") : L.t("glance.waiting.n", waiting.count))
         }
-        let showDock = IconMode.current.showsDock && style != "none" && n > 0
+        let showDock = IconMode.current.showsDock && style != "none" && n > 0 && !curtain
         NSApp.dockTile.badgeLabel = showDock ? (style == "dot" ? "●" : "\(n)") : nil
     }
 
@@ -128,12 +133,19 @@ final class Presence: NSObject {
         let model = AppModel.shared
         let menu = NSMenu()
         menu.autoenablesItems = false
+        let curtain = CurtainCenter.shared.drawn
+        if curtain {
+            // sous le rideau, le menu commence par « Lever le rideau » ; ni les personnes qui attendent, ni la liste des non-lus
+            let c = Chord.current(.curtain)
+            menu.addItem(entry(L.t("curtain.lift"), #selector(toggleCurtain), key: c?.keyEquivalent ?? "", mods: c?.flags ?? .command, symbol: "eye.slash"))
+            menu.addItem(.separator())
+        }
         // le coup d'œil en tête, son raccourci affiché (réglage Général), puis un séparateur
         let glance = entry(L.t("glance.title"), #selector(openGlance), key: Chord.stored?.keyEquivalent ?? "", mods: Chord.stored?.flags ?? .command, symbol: "eye")
         menu.addItem(glance)
         menu.addItem(.separator())
         let openItem = entry(L.t("mb.open"), #selector(openMainItem), key: "o", symbol: "bubble.left")
-        let waiting = Array(PeopleStore.shared.waiting.prefix(5))
+        let waiting = curtain ? [] : Array(LockCenter.shared.visible(PeopleStore.shared.waiting).prefix(5))
         if !waiting.isEmpty {
             // C8 : les personnes qui attendent en tête (5 au plus), un clic ouvre la fenêtre sur la personne ; puis les entrées actuelles
             menu.addItem(NSMenuItem.sectionHeader(title: L.t("people.waiting")))
@@ -149,9 +161,9 @@ final class Presence: NSObject {
             menu.addItem(openItem)
         } else {
             menu.addItem(openItem)
-            menu.addItem(.separator())
-            menu.addItem(NSMenuItem.sectionHeader(title: L.unreadLine(model.totalUnread)))
-            for a in model.ordered where (model.sessions[a.id]?.unread ?? 0) > 0 {
+            if !curtain { menu.addItem(.separator()) }
+            if !curtain { menu.addItem(NSMenuItem.sectionHeader(title: L.unreadLine(model.totalUnread))) }
+            for a in model.ordered where !curtain && (model.sessions[a.id]?.unread ?? 0) > 0 {
                 let id = a.id
                 let row = MenuRowView(account: a, icon: model.sessions[a.id]?.icon, count: model.sessions[a.id]?.unread ?? 0) { [weak self] in
                     model.select(id); self?.showMain()
@@ -173,6 +185,9 @@ final class Presence: NSObject {
         menu.addItem(all)
         menu.addItem(.separator())
         menu.addItem(entry(L.t("svc.dnd"), #selector(toggleDND), key: "d", mods: [.command, .option], symbol: "moon", state: model.dnd))
+        let lockAll = entry(L.t("lock.lockall"), #selector(lockAllItem), key: "l", mods: [.command, .option], symbol: "lock")
+        lockAll.isEnabled = LockCenter.shared.anyOpen
+        menu.addItem(lockAll)
         menu.addItem(entry(L.t("mb.sleepidle"), #selector(sleepIdle), symbol: "cpu"))
         menu.addItem(.separator())
         menu.addItem(entry(L.t("mb.settings"), #selector(openSettings), key: ",", symbol: "slider.horizontal.3"))
@@ -205,6 +220,8 @@ final class Presence: NSObject {
         if let str = s.representedObject as? String, let id = UUID(uuidString: str) { AppModel.shared.select(id); showMain() }
     }
     @objc private func toggleDND() { AppModel.shared.dnd.toggle() }
+    @objc private func toggleCurtain() { CurtainCenter.shared.toggle() }
+    @objc private func lockAllItem() { LockCenter.shared.lockAll() }
     @objc private func sleepIdle() { AppModel.shared.hibernateIdle() }
     @objc private func openSettings() { AppDelegate.shared?.showSettings() }
     @objc private func openAbout() { About.show() }
@@ -215,16 +232,16 @@ final class Presence: NSObject {
     /// Visages : la silhouette de 22 pt, 4 pt, puis les trois premières personnes (avatars de 18, décalés de −5, cernés de 1,5 pt en « découpe »,
     /// pour que l'anneau soit juste sur n'importe quelle barre), puis « +N ». « Ne pas déranger » : silhouette à 45 % et lune de 13 pt.
     /// Image de 2× pour l'écran Retina, jamais « modèle ».
-    static func menuIcon(people: [Person], dnd: Bool, dark: Bool) -> NSImage {
+    static func menuIcon(people: [Person], dnd: Bool, dark: Bool, curtain: Bool = false) -> NSImage {
         let h: CGFloat = 22, gap: CGFloat = 4
         let shown = Array(people.prefix(3))
         let more = max(0, people.count - 3)
         let textColor = dark ? NSColor.white : NSColor.black
         let moreText = NSAttributedString(string: "+\(more)", attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: textColor])
         var width = h
-        if dnd { width += gap + 13 }
+        if dnd || curtain { width += gap + 13 }
         else if !shown.isEmpty { width += gap + 18 + 13 * CGFloat(shown.count - 1) }
-        if !dnd, more > 0 { width += gap + ceil(moreText.size().width) }
+        if !dnd, !curtain, more > 0 { width += gap + ceil(moreText.size().width) }
         let scale: CGFloat = 2
         let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(ceil(width) * scale), pixelsHigh: Int(h * scale), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
                                    isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
@@ -235,8 +252,9 @@ final class Presence: NSObject {
         gc.imageInterpolation = .high
         let ctx = gc.cgContext
         silhouette(22, alpha: dnd ? 0.45 : 1).draw(in: NSRect(x: 0, y: 0, width: h, height: h))
-        if dnd {
-            if let m = NSImage(systemSymbolName: "moon", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 13, weight: .regular)) {
+        if dnd || curtain {
+            // « Ne pas déranger » : la lune ; le rideau : l'œil barré (13, text2)
+            if let m = NSImage(systemSymbolName: dnd ? "moon" : "eye.slash", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 13, weight: .regular)) {
                 let tint = (dark ? NSColor(white: 1, alpha: 0.6) : NSColor(white: 0, alpha: 0.55))
                 let t = NSImage(size: m.size, flipped: false) { r in m.draw(in: r); tint.setFill(); r.fill(using: .sourceIn); return true }
                 t.draw(in: NSRect(x: h + gap, y: (h - m.size.height) / 2, width: m.size.width, height: m.size.height))
@@ -289,7 +307,8 @@ final class Presence: NSObject {
         let store = PeopleStore.shared
         let people = Array(store.people.prefix(5))
         let states: [(String, [Person], Bool, Int?)] = [("1_visages", Array(people.prefix(3)), false, nil), ("2_plus-de-trois", people, false, nil),
-                                                        ("3_nombre", [], false, people.count), ("4_personne-nattend", [], false, nil), ("5_ne-pas-deranger", [], true, nil)]
+                                                        ("3_nombre", [], false, people.count), ("4_personne-nattend", [], false, nil), ("5_ne-pas-deranger", [], true, nil),
+                                                        ("6_rideau", [], false, nil)]
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         for dark in [true, false] {
             let bar = dark ? NSColor(srgbRed: 0x2a / 255, green: 0x25 / 255, blue: 0x40 / 255, alpha: 1) : NSColor(srgbRed: 0xec / 255, green: 0xe9 / 255, blue: 0xf6 / 255, alpha: 1)
@@ -297,7 +316,7 @@ final class Presence: NSObject {
             let k: CGFloat = 6
             var cells: [(String, NSImage, NSAttributedString?)] = []
             for (name, ppl, dnd, count) in states {
-                let img = ppl.isEmpty && !dnd ? silhouette(22) : menuIcon(people: ppl, dnd: dnd, dark: dark)
+                let img = name == "6_rideau" ? menuIcon(people: [], dnd: false, dark: dark, curtain: true) : ppl.isEmpty && !dnd ? silhouette(22) : menuIcon(people: ppl, dnd: dnd, dark: dark)
                 let num = count.map { NSAttributedString(string: " \($0)", attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 12 * k, weight: .semibold), .foregroundColor: text]) }
                 cells.append((name, img, num))
             }

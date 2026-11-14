@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var settingsWindow: NSWindow?
     private var serviceMenu = NSMenu()
     private var sidebarItem: NSMenuItem?
+    private var curtainItem: NSMenuItem?
     private let args = CommandLine.arguments
     private var lightsBag = Set<AnyCancellable>()
 
@@ -40,6 +41,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if args.contains("--hidden") { AppModel.shared.sidebarHidden = true }
         if args.contains("--shown") { AppModel.shared.sidebarHidden = false }
         AppModel.shared.load()
+        LockCenter.shared.start()               // inactivité, veille et verrouillage du Mac
+        CurtainCenter.shared.start()            // un écran branché ou recopié tire le rideau
         watchLights()
         Presence.shared.openMain = { [weak self] in self?.openMainWindow() }
         Presence.shared.apply()
@@ -54,7 +57,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         scheduleCalm()
         schedulePeopleDemo()
         scheduleGlanceDemo()
-        if !silent { HotKeyCenter.shared.apply() }             // le raccourci global du coup d'œil (jamais pendant un essai silencieux)
+        scheduleLockDemo()
+        if !silent { HotKeyCenter.shared.apply() }             // les raccourcis globaux, coup d'œil et rideau (jamais pendant un essai silencieux)
         let wantsCapture = arg("--capture") != nil || arg("--capture-settings") != nil || arg("--capture-about") != nil || arg("--hittest") != nil
             || arg("--capture-glance") != nil || arg("--menu-icon-capture") != nil
         if wantsCapture { runCaptures() }
@@ -80,6 +84,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             DispatchQueue.main.asyncAfter(deadline: .now() + t) { g.demoAct(String(p[0])) }
         }
         if let spec = arg("--glance-hit") { DispatchQueue.main.asyncAfter(deadline: .now() + (Double(arg("--wait") ?? "") ?? 3.5)) { g.printHit(spec); if !self.args.contains("--glance-act") { NSApp.terminate(nil) } } }
+    }
+
+    /// Essais du verrou et du rideau (avec `SOCIALS_DEMO=1`) : `--lock locked|names|open|glance` et `--curtain window|glance` posent un écran sur la liste fictive des
+    /// maquettes V1 à V5 ; `--lock-act nom@secondes,…` rejoue des gestes (unlock, idle, sleep, toggle-off, curtain, screen…) et écrit l'état après chacun ;
+    /// `--lock-auth ok|fail` simule la réponse de Touch ID (jamais de feuille système, qui prendrait le focus).
+    private func scheduleLockDemo() {
+        guard DemoMode.enabled, DemoMode.lockList else { return }
+        let lock = LockCenter.shared, curtain = CurtainCenter.shared
+        let st = DemoMode.lockState ?? "", cs = DemoMode.curtainState ?? ""
+        if st == "names" { lock.hideNames = true }
+        if st == "open" { lock.demoOpenAll() }
+        if cs == "window" || cs == "glance" { DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { curtain.draw() } }
+        if st == "glance" || cs == "glance", arg("--menu-icon-capture") == nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
+                let nora = PeopleStore.shared.people.first { $0.displayName == "Nora Blanc" }
+                Glance.shared.open(person: cs == "glance" ? nil : nora?.id, demoMode: true)
+            }
+        }
+        for act in (arg("--lock-act") ?? "").split(separator: ",") {
+            let p = act.split(separator: "@"), t = p.count == 2 ? Double(p[1]) ?? 1 : 1
+            DispatchQueue.main.asyncAfter(deadline: .now() + t) { lock.demoAct(String(p[0])) }
+        }
+        // quelle vue reçoit le clic dans le panneau du coup d'œil (plaque réduite, panneau du rideau)
+        if let spec = arg("--glance-hit"), st == "glance" || cs == "glance" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + (Double(arg("--wait") ?? "") ?? 3.5)) { Glance.shared.printHit(spec); if !self.args.contains("--lock-act") { NSApp.terminate(nil) } }
+        }
     }
 
     /// Essais du fil d'actualité (avec `SOCIALS_DEMO=1`) : `--feed <état>` pose un écran, `--feed-act nom@secondes,…` rejoue des clics.
@@ -217,7 +247,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         Presence.shared.showMain(); return false
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
-    func applicationWillTerminate(_ n: Notification) { AppModel.shared.save(); FeedCenter.shared.quit() }
+    func applicationWillTerminate(_ n: Notification) { LockCenter.shared.lockAll(); AppModel.shared.save(); FeedCenter.shared.quit() }
 
     // MARK: fenêtres
 
@@ -342,11 +372,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { Presence.writeIconSheets(to: dir); NSApp.terminate(nil) }
             return
         }
-        if arg("--capture") != nil || arg("--hittest") != nil { openMainWindow() }
+        if arg("--capture") != nil || (arg("--hittest") != nil && arg("--capture-settings") == nil) { openMainWindow() }
         if args.contains("--add") { AppModel.shared.showAdd = true }
         if arg("--capture-settings") != nil { showSettings(tab: Int(arg("--tab") ?? "0") ?? 0) }
         DispatchQueue.main.asyncAfter(deadline: .now() + (Double(arg("--wait") ?? "") ?? 3.5)) { [self] in
-            if let spec = arg("--hittest") { printHit(spec) }
+            if let spec = arg("--hittest") { printHit(spec, in: arg("--capture-settings") != nil ? settingsWindow : mainWindow) }          // avec `--capture-settings` : la fenêtre des réglages
             snapshot(arg("--capture").flatMap { _ in mainWindow }, to: arg("--capture")) { [self] in
                 snapshot(arg("--capture-settings").flatMap { _ in settingsWindow }, to: arg("--capture-settings")) { [self] in
                     let glancePath = arg("--capture-glance")
@@ -365,8 +395,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     /// `--hittest "x,y;x,y"` (depuis le coin haut gauche de la fenêtre) : quelle vue recevrait le clic à ce point.
-    private func printHit(_ spec: String) {
-        guard let w = mainWindow, let root = w.contentView?.superview else { print("hit: pas de fenêtre"); return }
+    private func printHit(_ spec: String, in window: NSWindow?) {
+        guard let w = window, let root = w.contentView?.superview else { print("hit: pas de fenêtre"); return }
         let fa = FeedAnchors.shared
         print("repères : identité \(fa.identity) · capsule \(fa.capsule) · fil \(fa.fil)")
         for part in spec.split(separator: ";") {
@@ -415,7 +445,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             write(out)
         }
         guard let wv = AppModel.shared.selected?.webView, wv.window === w, !wv.isHidden, !AppModel.shared.showAdd, AppModel.shared.railTip == nil,
-              FeedCenter.shared.veil == nil else { compose(web: nil, in: nil); return }
+              FeedCenter.shared.veil == nil, !CurtainCenter.shared.drawn else { compose(web: nil, in: nil); return }
         wv.takeSnapshot(with: nil) { snap, _ in compose(web: snap, in: wv) }
     }
 
@@ -461,6 +491,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         ]))
         let side = item(L.t("view.sidebar.hide"), #selector(toggleSidebar), "s", mods: [.command, .option], target: me)
         sidebarItem = side
+        // « Tirer le rideau » / « Lever le rideau » : le raccourci du réglage (⌥⌘R par défaut) ; le titre suit l'état (voir `validateMenuItem`)
+        let chord = Chord.current(.curtain)
+        let curtain = item(L.t("curtain.draw"), #selector(toggleCurtain), chord?.keyEquivalent ?? "", mods: chord?.flags ?? .command, target: me)
+        curtainItem = curtain
         main.addItem(menu(L.t("menu.view"), [
             side,
             .separator(),
@@ -473,6 +507,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             item(L.t("view.zoomreset"), #selector(zoomReset), "0", target: me),
             .separator(),
             item(L.t("view.fullscreen"), #selector(NSWindow.toggleFullScreen(_:)), "f", mods: [.command, .control]),
+            .separator(),
+            curtain,
         ]))
         let svc = menu(L.t("menu.service"), [])
         serviceMenu = svc.submenu!
@@ -508,10 +544,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         menu.addItem(dnd)
         menu.addItem(item(L.t("svc.sleepthis"), #selector(sleepThis), target: self))
         menu.addItem(item(L.t("svc.sleepidle"), #selector(sleepIdle), target: self))
+        menu.addItem(.separator())
+        menu.addItem(item(L.t("lock.lockall"), #selector(lockAll), "l", mods: [.command, .option], target: self))          // active si un compte protégé est ouvert
     }
 
     func validateMenuItem(_ it: NSMenuItem) -> Bool {
         if it === sidebarItem { it.title = L.t(AppModel.shared.sidebarHidden ? "view.sidebar.show" : "view.sidebar.hide") }
+        if it === curtainItem { it.title = L.t(CurtainCenter.shared.drawn ? "curtain.lift" : "curtain.draw") }
+        if it.action == #selector(lockAll) { return LockCenter.shared.anyOpen }
         if [#selector(reload), #selector(goBack), #selector(goForward), #selector(zoomIn), #selector(zoomOut), #selector(zoomReset), #selector(sleepThis)].contains(it.action ?? Selector(("")))
         { return AppModel.shared.selected != nil }
         return true
@@ -529,7 +569,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     @objc private func zoomIn() { if let s = AppModel.shared.selected { s.setZoom(s.zoom + 0.1) } }
     @objc private func zoomOut() { if let s = AppModel.shared.selected { s.setZoom(s.zoom - 0.1) } }
     @objc private func zoomReset() { AppModel.shared.selected?.setZoom(1) }
-    @objc private func quickSwitch() { Presence.shared.showMain(); AppModel.shared.showQuick = true }
+    @objc private func quickSwitch() { guard !CurtainCenter.shared.drawn else { return }; Presence.shared.showMain(); AppModel.shared.showQuick = true }          // ⌘K est désactivé sous le rideau
+    @objc private func toggleCurtain() { CurtainCenter.shared.toggle() }
+    @objc private func lockAll() { LockCenter.shared.lockAll() }
     @objc private func nextService() { AppModel.shared.selectNext(1) }
     @objc private func previousService() { AppModel.shared.selectNext(-1) }
     @objc private func pickNumbered(_ s: NSMenuItem) { AppModel.shared.selectIndex(s.tag); Presence.shared.showMain() }

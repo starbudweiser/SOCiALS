@@ -195,37 +195,53 @@ enum Notifier {
 
     static func post(from s: ServiceSession, title: String, body: String, tag: String) {
         let d = UserDefaults.standard
+        guard !CurtainCenter.shared.drawn else { return }                  // rideau tiré : aucune bannière, et rien n'est rejoué à la levée
         guard d.bool(forKey: "notificationsEnabled"), !AppModel.shared.dnd, s.account.notifications else { return }
         if AppModel.shared.selectedID == s.id, NSApp.isActive, AppModel.shared.mainWindowVisible { return }
         prepare()
+        let lock = LockCenter.shared
         let c = UNMutableNotificationContent()
-        if d.bool(forKey: "notifPreview") {
+        let service = [s.account.displayName, s.account.label].filter { !$0.isEmpty }.joined(separator: " · ")
+        if !d.bool(forKey: "notifPreview") {
+            c.title = L.t("notif.service", s.account.displayName)
+        } else if lock.bannerLocked(s.id) {
+            // un compte protégé n'envoie jamais de texte ni de photo dans une bannière, même ouvert : la bannière est hors de SOCiALS
+            if lock.hideNames { c.title = service; c.body = L.t("calm.notif.newmessage") }
+            else { c.title = title; c.subtitle = service; c.body = L.t("lock.msg") }
+        } else {
             c.title = title
             c.body = body
-            c.subtitle = [s.account.displayName, s.account.label].filter { !$0.isEmpty }.joined(separator: " · ")
-        } else {
-            c.title = L.t("notif.service", s.account.displayName)
+            c.subtitle = service
         }
         if d.bool(forKey: "notifSound") { c.sound = .default }
         c.userInfo = ["account": s.id.uuidString]
         let id = tag.isEmpty ? UUID().uuidString : "\(s.id.uuidString)-\(tag)"
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: c, trigger: nil))
+        send(UNNotificationRequest(identifier: id, content: c, trigger: nil), summary: "bannière « \(c.title) » · \(c.subtitle) · \(c.body)")
     }
 
     /// « Rappel : Léa Martin » : une personne revient d'un « plus tard » ; le clic l'ouvre. Mêmes réglages que les autres notifications.
     static func reminder(person id: UUID, name: String, preview: String) {
         let d = UserDefaults.standard
+        guard !CurtainCenter.shared.drawn else { return }
         guard d.bool(forKey: "notificationsEnabled"), !AppModel.shared.dnd else { return }
         prepare()
+        let lock = LockCenter.shared
+        let acc = PeopleStore.shared.person(id)?.latest?.accountID
+        let prot = acc.map { lock.bannerLocked($0) } ?? false
         let c = UNMutableNotificationContent()
-        c.title = L.t("people.reminder.note", name)
-        if d.bool(forKey: "notifPreview") { c.body = preview }
+        if prot, lock.hideNames, let acc {
+            c.title = L.t("people.reminder.note", lock.name(acc))
+        } else {
+            c.title = L.t("people.reminder.note", name)
+            if d.bool(forKey: "notifPreview") { c.body = prot ? L.t("lock.msg") : preview }
+        }
         if d.bool(forKey: "notifSound") { c.sound = .default }
         c.userInfo = ["person": id.uuidString]
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "person-\(id.uuidString)", content: c, trigger: nil))
+        send(UNNotificationRequest(identifier: "person-\(id.uuidString)", content: c, trigger: nil), summary: "rappel « \(c.title) » · \(c.body)")
     }
 
     static func simple(title: String, body: String, path: String? = nil) {
+        guard !CurtainCenter.shared.drawn else { return }
         prepare()
         let c = UNMutableNotificationContent()
         c.title = title; c.body = body

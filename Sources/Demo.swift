@@ -44,10 +44,32 @@ enum DemoMode {
         if a.contains("--glance-cycle") || a.contains("--capture-glance") || a.contains("--menu-icon-capture") { return "open" }
         return nil
     }
-    /// Les états du coup d'œil, de la vue Personnes et du calme posent tous la liste des comptes des maquettes de la vue Personnes.
-    static var peopleList: Bool { peopleState != nil || bridge || calmState != nil || glanceState != nil }
+    /// `--lock <état>` : le verrou sur la liste fictive des maquettes V1 à V5 (locked, names, open, glance ; settings avec `--capture-settings --tab 7`).
+    /// `--curtain <état>` : le rideau (window = V3, glance = V4). Voir `AppDelegate.scheduleLockDemo`.
+    static var lockState: String? {
+        let a = CommandLine.arguments
+        if let i = a.firstIndex(of: "--lock"), a.indices.contains(i + 1) { return a[i + 1] }
+        if a.contains("--lock-act") || a.contains("--lock-auth") { return "locked" }
+        if a.contains("--capture-settings"), let i = a.firstIndex(of: "--tab"), a.indices.contains(i + 1), a[i + 1] == "7", curtainState == nil { return "settings" }
+        return nil
+    }
+    static var curtainState: String? {
+        let a = CommandLine.arguments
+        guard let i = a.firstIndex(of: "--curtain"), a.indices.contains(i + 1) else { return nil }
+        return a[i + 1]
+    }
+    static var lockList: Bool { lockState != nil || curtainState != nil }
+    /// Les états du coup d'œil, de la vue Personnes, du calme et du verrou posent tous la liste des comptes des maquettes de la vue Personnes.
+    static var peopleList: Bool { peopleState != nil || bridge || calmState != nil || glanceState != nil || lockList }
     /// Le mot cherché dans la palette ⌘K en démonstration (G5).
     static var quickQuery: String? { peopleState == "goto" ? "ma" : nil }
+
+    /// Le verrou : Nora Blanc (compte protégé) est la personne ouverte, sauf avec les noms masqués (la ligne du compte la remplace) et sous le rideau (Léa).
+    @MainActor static func pickLockPerson(_ m: AppModel) {
+        let name = curtainState != nil ? "Léa Martin" : lockState == "names" ? "" : "Nora Blanc"
+        guard let p = PeopleStore.shared.people.first(where: { $0.displayName == name }) else { return }
+        m.currentPersonID = p.id
+    }
 
     /// La personne ouverte par chaque état de la maquette : Léa Martin, avec le compte du dernier message.
     @MainActor static func pickPerson(_ m: AppModel, _ state: String) {
@@ -57,6 +79,17 @@ enum DemoMode {
 
     static func file() -> StoreFile {
         func a(_ k: String, _ l: String = "") -> Account { var x = Account(key: k, label: l); x.wantsNotifications = false; return x }
+        if lockList {
+            // V5 : WhatsApp · Pro, WhatsApp · Perso et Gmail · Pro ; sinon la liste des maquettes V1 à V4 (WhatsApp · Pro est protégé)
+            var pro = a("wa", "Pro"); pro.protected = true
+            let perso = a("wa", "Perso")
+            if lockState == "settings" {
+                var gmail = a("gl", "Pro"); gmail.protected = true
+                return StoreFile(accounts: [pro, perso, gmail], selected: nil)
+            }
+            let list = [pro, perso, a("ms"), a("ig"), a("tg"), a("sl"), a("dc")]
+            return StoreFile(accounts: list, selected: curtainState == "window" ? perso.id : pro.id)
+        }
         if peopleList {
             // la liste des comptes des maquettes de la vue Personnes : W M I T S D G
             let list = bridge ? [a("wa"), a("ms")] : [a("wa"), a("ms"), a("ig"), a("tg"), a("sl"), a("dc"), a("gl")]

@@ -432,15 +432,23 @@ extension Notifier {
     /// Un proche : son nom, « Service · passe toujours », le message (ou « Nouveau message » si l'aperçu est coupé), son avatar ; le son suit Alertes.
     static func postClose(from s: ServiceSession, person: Person, body: String, tag: String) {
         let d = UserDefaults.standard
+        guard !CurtainCenter.shared.drawn else { return }
         guard d.bool(forKey: "notificationsEnabled"), !AppModel.shared.dnd, s.account.notifications else { return }
         if AppModel.shared.selectedID == s.id, NSApp.isActive, AppModel.shared.mainWindowVisible { return }
         let c = UNMutableNotificationContent()
-        c.title = person.displayName
-        c.subtitle = L.t("calm.notif.close.sub", s.account.displayName)
-        c.body = d.bool(forKey: "notifPreview") && !body.isEmpty ? body : L.t("calm.notif.newmessage")
+        let lock = LockCenter.shared
+        if lock.bannerLocked(s.id) {
+            // compte protégé : ni texte ni photo ; avec les noms masqués, ni nom ni visage
+            if lock.hideNames { c.title = lock.name(s.id); c.body = L.t("calm.notif.newmessage") }
+            else { c.title = person.displayName; c.subtitle = lock.name(s.id); c.body = L.t("lock.msg") }
+        } else {
+            c.title = person.displayName
+            c.subtitle = L.t("calm.notif.close.sub", s.account.displayName)
+            c.body = d.bool(forKey: "notifPreview") && !body.isEmpty ? body : L.t("calm.notif.newmessage")
+            if let a = avatarAttachment(for: person) { c.attachments = [a] }
+        }
         if d.bool(forKey: "notifSound") { c.sound = .default }
         c.userInfo = ["person": person.id.uuidString]
-        if let a = avatarAttachment(for: person) { c.attachments = [a] }
         let id = tag.isEmpty ? UUID().uuidString : "\(s.id.uuidString)-\(tag)"
         send(UNNotificationRequest(identifier: id, content: c, trigger: nil), summary: "proche « \(person.displayName) » : \(c.subtitle) · \(c.body)")
     }
@@ -448,6 +456,7 @@ extension Notifier {
     /// Un résumé : « Résumé de 13 h », « 9 messages de 5 personnes », les deux premières phrases puis « Et 3 autres. ». Pas de son si toutes les entrées sont en sourdine.
     static func digest(_ digest: Digest, store: PeopleStore) {
         let d = UserDefaults.standard
+        guard !CurtainCenter.shared.drawn else { return }
         guard d.bool(forKey: "notificationsEnabled"), !AppModel.shared.dnd else { return }
         let entries = store.liveEntries
         guard !entries.isEmpty else { return }
@@ -456,6 +465,13 @@ extension Notifier {
         let msgs = entries.reduce(0) { $0 + $1.count }
         c.subtitle = Calm.digestCounts(messages: msgs, people: entries.count)
         func label(_ e: DigestEntry) -> String {
+            // une personne ou un compte protégé : « Nom : Message verrouillé » (noms masqués : « WhatsApp · Pro : Nouveau message »)
+            let lock = LockCenter.shared
+            if let acc = e.accountID ?? e.personID.flatMap({ store.person($0)?.latest?.accountID }), lock.bannerLocked(acc) {
+                if lock.hideNames { return "\(lock.name(acc)) : \(L.t("calm.notif.newmessage"))" }
+                let who = e.personID.flatMap { store.person($0)?.displayName } ?? lock.name(acc)
+                return "\(who) : \(L.t("lock.msg"))"
+            }
             let name = e.personID.flatMap { store.person($0)?.displayName } ?? e.accountID.flatMap { id in AppModel.shared.accounts.first { $0.id == id }?.displayName } ?? ""
             return "\(name) : \(e.text)"
         }
@@ -469,7 +485,11 @@ extension Notifier {
         send(UNNotificationRequest(identifier: "digest-\(digest.id.uuidString)", content: c, trigger: nil), summary: "résumé « \(c.title) » : \(c.subtitle) · \(c.body)")
     }
 
-    private static func send(_ r: UNNotificationRequest, summary: String) {
+    /// Essais : le nombre de notifications construites (envoyées au Mac, ou seulement écrites en démonstration).
+    static var demoSent = 0
+
+    static func send(_ r: UNNotificationRequest, summary: String) {
+        demoSent += 1
         if let capture { capture(r); return }
         if demoQuiet { print("notification : " + summary); fflush(stdout); return }
         prepare()
@@ -540,9 +560,12 @@ extension PeopleStore {
     /// Les avatars d'une pile : ceux des entrées d'un résumé, ou (sans entrées) de tout ce qui attend le prochain résumé.
     func stackItems(_ entries: [DigestEntry]?) -> [StackItem] {
         func account(_ id: UUID) -> StackItem? { AppModel.shared.accounts.first { $0.id == id }.map(StackItem.account) }
+        // noms masqués : la tuile du compte fermé remplace le visage de la personne
+        let lock = LockCenter.shared
+        func shown(_ p: Person) -> StackItem? { lock.fullyHidden(p) ? (p.latest?.accountID).flatMap(account) : .person(p) }
         if let entries {
-            return entries.compactMap { e in e.personID.flatMap { person($0) }.map(StackItem.person) ?? e.accountID.flatMap(account) }
+            return entries.compactMap { e in e.personID.flatMap { person($0) }.flatMap(shown) ?? e.accountID.flatMap(account) }
         }
-        return held.map(StackItem.person) + heldAccounts.compactMap { account($0.accountID) }
+        return held.compactMap(shown) + heldAccounts.compactMap { account($0.accountID) }
     }
 }

@@ -30,6 +30,7 @@ struct SidebarView: View {
 
 struct ExpandedContent: View {
     @ObservedObject var model: AppModel
+    @ObservedObject private var curtain = CurtainCenter.shared
     @State private var query = ""
 
     private var filtered: [AccountSection] {
@@ -120,7 +121,11 @@ struct ExpandedContent: View {
             } else {
                 search
                 viewSwitch
-                if model.sidebarView == .people { PeopleList(model: model, query: query) } else { servicesList }
+                // sous le rideau : la liste passe en squelette (titres, recherche et sélecteur restent lisibles) et ne reçoit plus de clic
+                Group { if model.sidebarView == .people { PeopleList(model: model, query: query) } else { servicesList } }
+                    .redacted(reason: curtain.drawn ? .placeholder : [])
+                    .allowsHitTesting(!curtain.drawn)
+                    .accessibilityHidden(curtain.drawn)
             }
             if model.sidebarView == .people && !model.accounts.isEmpty {
                 PeopleServicesStrip(model: model)
@@ -150,7 +155,17 @@ struct ExpandedContent: View {
 struct PeopleList: View {
     @ObservedObject var model: AppModel
     @ObservedObject private var store = PeopleStore.shared
+    @ObservedObject private var lock = LockCenter.shared
     let query: String
+
+    /// Une personne, ou (noms masqués) la ligne d'un compte fermé : un clic choisit le compte, donc sa plaque.
+    @ViewBuilder private func item(_ it: ListItem) -> some View {
+        switch it {
+        case .person(let p): PersonRow(model: model, person: p, big: true)
+        case .locked(let g):
+            LockedAccountRowView(group: g, picked: model.selectedID == g.accountID && model.currentPersonID == nil) { model.select(g.accountID, launch: true) }
+        }
+    }
 
     private func header(_ key: String, top: CGFloat, count: Int? = nil) -> some View {
         HStack(alignment: .firstTextBaseline) {
@@ -159,6 +174,7 @@ struct PeopleList: View {
             if let count { Text("\(count)").font(.system(size: 11, weight: .semibold).monospacedDigit()).foregroundStyle(Theme.text3) }
         }
         .padding(.init(top: top, leading: 10, bottom: 6, trailing: 10))
+        .unredacted()          // sous le rideau, les titres de section et leurs nombres restent lisibles
     }
 
     private func headerText(_ title: String, top: CGFloat) -> some View {
@@ -167,6 +183,7 @@ struct PeopleList: View {
             Spacer(minLength: 0)
         }
         .padding(.init(top: top, leading: 10, bottom: 6, trailing: 10))
+        .unredacted()
     }
 
     /// La ligne de 44 px d'une liste vide : « Personne pour l'instant » (aucune personne connue) ou « Personne ne vous attend ».
@@ -186,15 +203,16 @@ struct PeopleList: View {
     var body: some View {
         let q = query.trimmingCharacters(in: .whitespaces)
         let waiting = store.waiting.filter { store.matches($0, q) }
-        let later = store.later.filter { store.matches($0, q) }
-        let recent = store.recent.filter { store.matches($0, q) }
-        let muted = store.muted.filter { store.matches($0, q) }
+        // les noms masqués quittent aussi « Plus tard », « Récemment » et la recherche tant que leur compte est fermé
+        let later = lock.visible(store.later.filter { store.matches($0, q) })
+        let recent = lock.visible(store.recent.filter { store.matches($0, q) })
+        let muted = lock.visible(store.muted.filter { store.matches($0, q) })
         let searching = !q.isEmpty
         // le calme : le résumé livré, puis ce qui attend le prochain ; en recherche, leurs personnes restent trouvables une à une
         let live = store.liveDigest
         let next = store.nextSummary
-        let heldFound = searching ? store.held.filter { store.matches($0, q) } : []
-        let digestFound = searching ? store.people.filter { $0.state == .digest && store.matches($0, q) } : []
+        let heldFound = searching ? lock.visible(store.held.filter { store.matches($0, q) }) : []
+        let digestFound = searching ? lock.visible(store.people.filter { $0.state == .digest && store.matches($0, q) }) : []
         let any = !waiting.isEmpty || !later.isEmpty || !recent.isEmpty || !muted.isEmpty || !heldFound.isEmpty || !digestFound.isEmpty
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 0) {
@@ -204,7 +222,7 @@ struct PeopleList: View {
                     if !searching || !waiting.isEmpty {
                         header("people.waiting", top: 12, count: waiting.isEmpty ? nil : waiting.count)
                         if waiting.isEmpty { emptyRow(none: store.visible.isEmpty) }
-                        ForEach(waiting) { PersonRow(model: model, person: $0, big: true) }
+                        ForEach(searching ? lock.visible(waiting).map(ListItem.person) : lock.grouped(waiting)) { item($0) }
                     }
                     if !searching, let live {
                         headerText(live.title, top: 16)
@@ -296,6 +314,8 @@ struct DigestSummaryRow: View {
 /// Une personne : ligne de 54 px (Vous attendent) ou de 42 px (Plus tard, Récemment). Un clic l'ouvre ; clic droit : son menu (G4).
 struct PersonRow: View {
     @ObservedObject var model: AppModel
+    @ObservedObject private var lock = LockCenter.shared
+    @Environment(\.redactionReasons) private var redaction
     let person: Person
     let big: Bool
     /// Le coup d'œil : la personne affichée dans son panneau, et le clic qui la choisit (sans toucher à la fenêtre principale).
@@ -303,7 +323,7 @@ struct PersonRow: View {
     var onPick: ((Person) -> Void)? = nil
     @State private var hover = false
 
-    private var selected: Bool { onPick != nil ? pickedID == person.id : model.currentPersonID == person.id }
+    private var selected: Bool { !veiled && (onPick != nil ? pickedID == person.id : model.currentPersonID == person.id) }
 
     private var timeText: String {
         person.state == .later ? PeopleFormat.cap(PeopleFormat.when(person.shownDate)) : PeopleFormat.stamp(person.state == .held || person.state == .digest ? person.lastDate : person.shownDate)
@@ -317,15 +337,22 @@ struct PersonRow: View {
         }
     }
 
+    private var veiled: Bool { redaction.contains(.placeholder) }
+    /// Le compte du dernier message est fermé : « Message verrouillé », précédé d'un cadenas de 11.
+    private var locked: Bool { lock.previewLocked(person) }
+
     @ViewBuilder private var preview: some View {
+        let text = lock.previewText(person)
         if person.reminder {
             HStack(spacing: 4) {
                 Image(systemName: "clock").font(.system(size: 11)).foregroundStyle(Color.accentColor)
-                (Text(L.t("people.reminder")).foregroundColor(Color.accentColor) + Text(person.preview.isEmpty ? "" : " · \(person.preview)").foregroundColor(Theme.text2))
+                (Text(L.t("people.reminder")).foregroundColor(Color.accentColor) + Text(text.isEmpty ? "" : " · \(text)").foregroundColor(Theme.text2))
                     .font(.system(size: 12)).lineLimit(1)
             }
+        } else if locked, !veiled {
+            LockedPreview()
         } else {
-            Text(person.preview).font(.system(size: 12)).foregroundStyle(Theme.text2).lineLimit(1)
+            Text(text).font(.system(size: 12)).foregroundStyle(Theme.text2).lineLimit(1)
         }
     }
 
@@ -337,18 +364,20 @@ struct PersonRow: View {
                     HStack(spacing: 6) {
                         name(.semibold)
                         Spacer(minLength: 0)
-                        Text(timeText).font(.system(size: 11).monospacedDigit()).foregroundStyle(Theme.text3).lineLimit(1)
+                        if !veiled { Text(timeText).font(.system(size: 11).monospacedDigit()).foregroundStyle(Theme.text3).lineLimit(1) }
                     }
                     HStack(spacing: 6) {
                         preview
                         Spacer(minLength: 0)
-                        if person.count > 0 { CountBadge(count: person.count) }
+                        if person.count > 0, !veiled { CountBadge(count: person.count) }
                     }
                 }
             } else {
                 name(.regular)
                 Spacer(minLength: 0)
-                if person.muted {
+                if veiled {
+                    EmptyView()
+                } else if person.muted {
                     Image(systemName: "bell.slash").font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.text3)
                 } else {
                     HStack(spacing: 4) {
@@ -366,7 +395,7 @@ struct PersonRow: View {
         .onTapGesture { if let onPick { onPick(person) } else { PeopleStore.shared.open(person.id) } }
         .contextMenu { if onPick == nil { PersonMenu(person: person) } }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(person.displayName + ", " + person.preview + (person.count > 0 ? ", \(L.unreadLine(person.count))" : ""))
+        .accessibilityLabel(person.displayName + ", " + lock.previewText(person) + (person.count > 0 ? ", \(L.unreadLine(person.count))" : ""))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 }
@@ -422,12 +451,13 @@ struct PersonMenu: View {
 /// Trop de comptes pour la largeur : la dernière place devient « ⋯ », qui passe à la vue Services.
 struct PeopleServicesStrip: View {
     @ObservedObject var model: AppModel
+    @ObservedObject private var curtain = CurtainCenter.shared
 
     private func tile(_ a: Account) -> some View {
         let s = model.sessions[a.id]
         return ZStack(alignment: .topTrailing) {
             ServiceTile(account: a, icon: s?.icon, size: 26).glyph(0.46)
-            if (s?.unread ?? 0) > 0 { Circle().fill(Theme.red).frame(width: 8, height: 8).background(Circle().fill(Theme.ring).padding(-2)).offset(x: 2, y: -2) }
+            if (s?.unread ?? 0) > 0, !curtain.drawn { Circle().fill(Theme.red).frame(width: 8, height: 8).background(Circle().fill(Theme.ring).padding(-2)).offset(x: 2, y: -2) }      // sous le rideau, plus de points rouges
         }
         .frame(width: 26, height: 26)
         .contentShape(Rectangle())
@@ -514,6 +544,8 @@ struct FeedCard: View {
 struct SidebarRow: View {
     @ObservedObject var model: AppModel
     @ObservedObject var session: ServiceSession
+    @ObservedObject private var lock = LockCenter.shared
+    @Environment(\.redactionReasons) private var redaction
     let account: Account
     @State private var hover = false
 
@@ -523,11 +555,13 @@ struct SidebarRow: View {
     var body: some View {
         HStack(spacing: 10) {
             ServiceTile(account: account, icon: session.icon, size: 22).opacity(awake ? 1 : 0.5)
+                .overlay(alignment: .bottomTrailing) { if lock.isLocked(account.id) { LockBadge(size: 12).offset(x: 3, y: 3) } }          // compte fermé : un cadenas sur la tuile
             (Text(account.displayName) + Text(account.label.isEmpty ? "" : " · \(account.label)").foregroundColor(Theme.text2))
                 .font(.system(size: 13)).lineLimit(1).truncationMode(.tail)
                 .foregroundStyle(awake ? Color.primary : Theme.text2)
             Spacer(minLength: 4)
-            if session.unread > 0 { CountBadge(count: session.unread) }
+            if redaction.contains(.placeholder) { EmptyView() }
+            else if session.unread > 0 { CountBadge(count: session.unread) }
             else if session.isApp {
                 if session.running { Circle().fill(Theme.green).frame(width: 6, height: 6) }
                 Image(systemName: "arrow.up.right").font(.system(size: 10.5, weight: .medium)).foregroundStyle(Theme.text3)
@@ -615,6 +649,7 @@ struct AccountMenu: View {
         Button(L.t("ctx.reload")) { session.reload() }
         if session.isLoaded { Button(L.t("ctx.sleep")) { session.hibernate() } } else { Button(L.t("ctx.wake")) { session.wake() } }
         Toggle(L.t("ctx.notifs"), isOn: Binding(get: { account.notifications }, set: { v in model.update(account.id) { $0.notifications = v } }))
+        Toggle(L.t("lock.menu.protect"), isOn: Binding(get: { account.isProtected }, set: { v in LockCenter.shared.setProtected(account.id, v) }))
         calmMenu
         Divider()
         if let mode = account.feed { feedMenu(mode) }
@@ -693,6 +728,8 @@ private struct TileAnchor: NSViewRepresentable {
 struct RailItem: View {
     @ObservedObject var model: AppModel
     @ObservedObject var session: ServiceSession
+    @ObservedObject private var lock = LockCenter.shared
+    @ObservedObject private var curtain = CurtainCenter.shared
     let account: Account
     @State private var hover = false
     @State private var box = AnchorBox()
@@ -721,7 +758,7 @@ struct RailItem: View {
             if session.isApp, session.running {
                 Circle().fill(Theme.green).frame(width: 7, height: 7).overlay(Circle().stroke(Theme.ring, lineWidth: 2)).offset(x: -1, y: 35)
             }
-            if session.unread > 0 {
+            if session.unread > 0, !curtain.drawn {
                 Text(session.unread > 99 ? "99+" : "\(session.unread)")
                     .font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundStyle(.white)
                     .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
@@ -729,6 +766,7 @@ struct RailItem: View {
                     .overlay(Capsule().stroke(Theme.ring, lineWidth: 2))
                     .offset(x: 4, y: -2)
             }
+            if lock.isLocked(account.id) { LockBadge(size: 14).offset(x: 1, y: 30) }
         }
         .frame(width: 44, height: 44)
         .contentShape(Rectangle())
@@ -762,15 +800,17 @@ struct RailItem: View {
 struct PeopleRail: View {
     @ObservedObject var model: AppModel
     @ObservedObject private var store = PeopleStore.shared
+    @ObservedObject private var lock = LockCenter.shared
+    @ObservedObject private var curtain = CurtainCenter.shared
 
     var body: some View {
-        let fresh = model.ordered.filter { (model.sessions[$0.id]?.unread ?? 0) > 0 }
+        let fresh = curtain.drawn ? [] : model.ordered.filter { (model.sessions[$0.id]?.unread ?? 0) > 0 }
         VStack(spacing: 0) {
             Color.clear.frame(height: M.topRow)
             RailViewButton(model: model)
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 10) {
-                    ForEach(store.waiting) { PersonRailItem(model: model, person: $0) }
+                    ForEach(lock.visible(store.waiting)) { PersonRailItem(model: model, person: $0) }
                     if let live = store.liveDigest {
                         // C3 : le résumé livré, après les personnes qui attendent, sous un séparateur ; un clic ouvre L3
                         Rectangle().fill(Theme.sep).frame(width: 28, height: 0.5).padding(.vertical, 2)
@@ -778,6 +818,8 @@ struct PeopleRail: View {
                     }
                 }
                 .padding(.vertical, 6).frame(maxWidth: .infinity)
+                .redacted(reason: curtain.drawn ? .placeholder : [])
+                .allowsHitTesting(!curtain.drawn)
             }
             VStack(spacing: 8) {
                 if !fresh.isEmpty { Rectangle().fill(Theme.sep).frame(width: 28, height: 0.5).padding(.bottom, 2) }
@@ -801,6 +843,8 @@ struct PeopleRail: View {
 
 struct PersonRailItem: View {
     @ObservedObject var model: AppModel
+    @ObservedObject private var lock = LockCenter.shared
+    @Environment(\.redactionReasons) private var redaction
     let person: Person
     @State private var hover = false
     @State private var box = AnchorBox()
@@ -813,7 +857,7 @@ struct PersonRailItem: View {
 
     private var tip: RailTip {
         let service = person.lastAccount.flatMap { id in model.accounts.first { $0.id == id }?.displayName } ?? ""
-        return RailTip(id: person.id, title: L.t("people.in", person.displayName, service), detail: person.preview.isEmpty ? nil : person.preview, y: midY)
+        return RailTip(id: person.id, title: L.t("people.in", person.displayName, service), detail: lock.previewText(person).isEmpty ? nil : lock.previewText(person), y: midY)
     }
 
     var body: some View {
@@ -821,7 +865,7 @@ struct PersonRailItem: View {
             PersonAvatar(person: person, size: 38, badge: 15)
                 .padding(3).frame(width: 44, height: 44)
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(selected ? Theme.fill2 : hover ? Theme.fill : .clear))
-            if person.count > 0 {
+            if person.count > 0, !redaction.contains(.placeholder) {
                 Text(person.count > 99 ? "99+" : "\(person.count)")
                     .font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundStyle(.white)
                     .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)

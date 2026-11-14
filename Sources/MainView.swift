@@ -11,13 +11,13 @@ struct RootView: View {
             Theme.chat
             DragRegion().frame(height: M.top)                  // la bande du haut, hors capsules, déplace la fenêtre
             if model.accounts.isEmpty {
-                EmptyState(model: model).padding(.leading, left).padding(.trailing, M.gap)
+                EmptyState(model: model).curtainVeil().padding(.leading, left).padding(.trailing, M.gap)
             } else {
                 let home = model.showsHome
                 // la carte reste en place (les vues web continuent de tourner) ; sans compte choisi, l'accueil la recouvre
                 ContentCard(model: model).padding(.init(top: M.top, leading: left, bottom: M.gap, trailing: M.gap))
                     .opacity(home ? 0 : 1).allowsHitTesting(!home)
-                if home { PeopleHome(model: model).padding(.init(top: M.top, leading: left, bottom: M.gap, trailing: M.gap)) }
+                if home { PeopleHome(model: model).curtainVeil().padding(.init(top: M.top, leading: left, bottom: M.gap, trailing: M.gap)) }
             }
             SidebarView(model: model)
             ToolbarView(model: model)
@@ -34,6 +34,8 @@ struct RootView: View {
 
 struct ToolbarView: View {
     @ObservedObject var model: AppModel
+    @ObservedObject private var lock = LockCenter.shared
+    @ObservedObject private var curtain = CurtainCenter.shared
 
     private var leading: CGFloat { model.sidebarHidden ? M.hiddenLeading : M.contentLeft(hidden: false, compact: model.compact) }
     /// Largeur de la carte de contenu : sous 700 px, la capsule Messages | Fil n'affiche que ses symboles et « Aller à… » devient rond.
@@ -44,7 +46,9 @@ struct ToolbarView: View {
     private func compactActions(_ a: Account) -> Bool { contentWidth < (a.feed == .timed ? 900 : 780) }
 
     var body: some View {
+        // sous le rideau, la barre d'outils est vide (rien à droite non plus)
         HStack(spacing: 10) {
+            if !curtain.drawn {
             if model.compact || model.sidebarHidden {
                 Button { model.toggleSidebar() } label: {
                     Image(systemName: "sidebar.left").font(.system(size: 14)).foregroundStyle(Theme.text2)
@@ -56,6 +60,7 @@ struct ToolbarView: View {
             if let s = model.selected, let a = model.accounts.first(where: { $0.id == s.id }) {
                 let person = model.currentPerson
                 SessionBar(session: s, account: a, person: person).layoutPriority(2)         // mesurées d'abord : le vide à droite n'en rogne pas le texte
+                if lock.isProtected(a.id), !lock.isLocked(a.id) { LockButton(accountID: a.id).layoutPriority(2) }       // compte protégé ouvert : un clic le referme
                 if let person { PersonActions(person: person, compact: compactActions(a)).layoutPriority(2) }
                 if a.feed == .timed { FeedCapsule(session: s, account: a, narrow: narrow).layoutPriority(2) }
             }
@@ -85,6 +90,7 @@ struct ToolbarView: View {
                 .buttonStyle(.plain).glass(radius: M.barItem / 2)
                 .help(L.t("tb.goto")).accessibilityLabel(L.t("tb.goto"))
                 .reportFrame(.goto)
+            }
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
@@ -326,6 +332,7 @@ struct ProgressLine: View {
 struct QuickSwitcher: View {
     @ObservedObject var model: AppModel
     @ObservedObject private var store = PeopleStore.shared
+    @ObservedObject private var lock = LockCenter.shared
     @State private var query = DemoMode.quickQuery ?? ""
     @State private var index = 0
     @FocusState private var focused: Bool
@@ -339,7 +346,8 @@ struct QuickSwitcher: View {
     /// sans accents ni casse, sur le nom affiché et les noms des identités.
     private var people: [Person] {
         let q = query.trimmingCharacters(in: .whitespaces)
-        return q.isEmpty ? store.waiting : (store.waiting + store.later + store.recent).filter { store.matches($0, q) }
+        // les noms masqués ne se retrouvent pas non plus par la recherche
+        return lock.visible(q.isEmpty ? store.waiting : (store.waiting + store.later + store.recent).filter { store.matches($0, q) })
     }
     private var services: [Account] {
         let q = PeopleFormat.normalize(query)
@@ -458,7 +466,7 @@ final class QuickPalette {
 
     /// Ouvre ou ferme le panneau selon `AppModel.showQuick` (bouton, ⌘K, menu Service).
     func sync(attempt: Int = 0) {
-        guard AppModel.shared.showQuick else { close(); return }
+        guard AppModel.shared.showQuick, !CurtainCenter.shared.drawn else { close(); return }          // ⌘K est désactivé sous le rideau
         guard panel == nil else { return }
         guard let w = Presence.shared.mainWindow, w.isVisible, !w.isMiniaturized else {
             if attempt < 12 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.sync(attempt: attempt + 1) } }
@@ -650,16 +658,21 @@ struct PeopleHome: View {
 struct ContentCard: View {
     @ObservedObject var model: AppModel
     @ObservedObject private var glance = Glance.shared
+    @ObservedObject private var curtain = CurtainCenter.shared
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: M.cardRadius, style: .continuous)
         ZStack {
             shape.fill(Theme.win)
             WebContainer(model: model)
-            if let s = model.selected, s.isApp { AppLauncherPanel(session: s) }
+            // sous le rideau, le contenu SwiftUI de la carte est flouté ; le voile et la carte du rideau sont dans `WebHostView`, au-dessus des vues WebKit
+            if let s = model.selected, s.isApp { AppLauncherPanel(session: s).blur(radius: curtain.drawn ? 30 : 0) }
             // la vue web du compte affiché est dans le coup d'œil : une plaque sobre à sa place
             if let id = model.selectedID, glance.lent.contains(id) {
-                Rectangle().fill(Theme.win)
-                Text(L.t("glance.lent")).font(.system(size: 12)).foregroundStyle(Theme.text2)
+                ZStack {
+                    Rectangle().fill(Theme.win)
+                    Text(L.t("glance.lent")).font(.system(size: 12)).foregroundStyle(Theme.text2)
+                }
+                .blur(radius: curtain.drawn ? 30 : 0)
             }
         }
         .clipShape(shape)
@@ -720,6 +733,9 @@ struct WebContainer: NSViewRepresentable {
     @ObservedObject private var feed = FeedCenter.shared
     /// Les vues prêtées au coup d'œil : la fenêtre n'y touche pas tant qu'elles sont dans le panneau.
     @ObservedObject private var glance = Glance.shared
+    /// Le verrou cache la vue d'un compte fermé (la plaque la remplace) ; le rideau pose son voile par-dessus.
+    @ObservedObject private var lock = LockCenter.shared
+    @ObservedObject private var curtain = CurtainCenter.shared
 
     func makeNSView(context: Context) -> WebHostView { WebHostView() }
 
@@ -727,6 +743,7 @@ struct WebContainer: NSViewRepresentable {
         _ = model.structureTick
         let items: [(UUID, WKWebView)] = model.sessions.compactMap { id, s in s.webView.map { (id, $0) } }
         v.sync(items, selected: model.selectedID, lent: glance.lent)
+        v.refreshVisibility()
         v.setDim(model.showAdd) { withAnimation(.spring(response: 0.3, dampingFraction: 1)) { model.showAdd = false } }
         v.setTip(model.railTip)
         let veilID = feed.veil == model.selectedID ? feed.veil : nil
@@ -754,6 +771,14 @@ final class WebHostView: NSView {
     /// Voile du temps écoulé (F4) : posé au-dessus des vues WebKit, sous la feuille d'ajout.
     private let veil: FeedVeilView = { let v = FeedVeilView(); v.isHidden = true; return v }()
     private var veilID: UUID?
+    /// La plaque d'un compte fermé (V1) : au-dessus des vues WebKit, elle prend le premier répondant, sinon les touches iraient dans la page cachée.
+    private var plateView: LockCoverHost?
+    private var plateID: UUID?
+    /// Le rideau (V3) : par-dessus la plaque, il avale tous les événements et prend lui aussi le premier répondant.
+    private let curtainView: CurtainView = { let v = CurtainView(); v.isHidden = true; return v }()
+    private var curtainOn = false
+    /// Le compte dont la page est sous le rideau : un autre compte choisi pendant le rideau reprend une image.
+    private var curtainFor: UUID?
     private let dim: Dim = {
         let v = Dim(); v.wantsLayer = true
         v.isHidden = true
@@ -809,15 +834,19 @@ final class WebHostView: NSView {
         if veil.superview !== self { veil.frame = bounds; veil.autoresizingMask = [.width, .height]; addSubview(veil) }
         veil.isHidden = true
         raiseOverlays()
+        // un compte fermé n'est jamais pris en image : le voile du temps écoulé reste sans capture
+        if let id, LockCenter.shared.isLocked(id) { veil.present(blurred: nil); window?.makeFirstResponder(veil); return }
         wv.takeSnapshot(with: nil) { [weak self] img, _ in
             guard let self, self.veilID == id else { return }
-            self.veil.present(blurred: img.flatMap(FeedVeilView.blur))
+            self.veil.present(blurred: img.flatMap { FeedVeilView.blur($0) })
             self.window?.makeFirstResponder(self.veil)
         }
     }
 
     private func raiseOverlays() {
         if veil.superview === self { addSubview(veil, positioned: .above, relativeTo: nil) }
+        if let p = plateView, p.superview === self { addSubview(p, positioned: .above, relativeTo: nil) }
+        if curtainView.superview === self { addSubview(curtainView, positioned: .above, relativeTo: nil) }
         if dim.superview !== self { dim.frame = bounds; dim.autoresizingMask = [.width, .height] }
         addSubview(dim, positioned: .above, relativeTo: nil)
         if let t = tipView { addSubview(t, positioned: .above, relativeTo: nil) }
@@ -826,16 +855,90 @@ final class WebHostView: NSView {
     /// `lent` : les comptes dont la vue est prêtée au coup d'œil ; ils ne sont ni retirés ni replacés ici (la vue est dans le panneau).
     func sync(_ items: [(UUID, WKWebView)], selected: UUID?, lent: Set<UUID> = []) {
         let live = Set(items.map { ObjectIdentifier($0.1) })
-        for sub in subviews where sub !== dim && sub !== tipView && sub !== veil && !live.contains(ObjectIdentifier(sub)) { sub.removeFromSuperview() }
+        for sub in subviews where sub !== dim && sub !== tipView && sub !== veil && sub !== plateView && sub !== curtainView && !live.contains(ObjectIdentifier(sub)) { sub.removeFromSuperview() }
+        let locked = LockCenter.shared.lockedIDs
         for (id, wv) in items where !lent.contains(id) {
             if wv.superview !== self { wv.frame = bounds; wv.autoresizingMask = [.width, .height]; addSubview(wv) }
-            wv.isHidden = (id != selected)
+            wv.isHidden = (id != selected) || locked.contains(id)          // la vue d'un compte fermé reste chargée, mais cachée
         }
-        if let selected, selected != lastSelected, let wv = items.first(where: { $0.0 == selected })?.1 {
+        if let selected, selected != lastSelected, items.contains(where: { $0.0 == selected }) {
             lastSelected = selected
-            DispatchQueue.main.async { wv.window?.makeFirstResponder(wv) }
+            DispatchQueue.main.async { [weak self] in self?.refocus() }
         }
         raiseOverlays()
+    }
+
+    /// Recalcule tout de suite, sans attendre SwiftUI, ce qui se voit : les vues web, la plaque de verrou, le rideau.
+    func refreshVisibility() {
+        let m = AppModel.shared, lock = LockCenter.shared
+        let glance = Glance.shared
+        for (id, s) in m.sessions {
+            guard let wv = s.webView, wv.superview === self, !glance.lent.contains(id) else { continue }
+            wv.isHidden = (id != m.selectedID) || lock.isLocked(id)
+        }
+        let a = setPlate(m.selectedID.flatMap { lock.isLocked($0) && !glance.lent.contains($0) ? $0 : nil })
+        let b = setCurtain(CurtainCenter.shared.drawn)
+        if curtainOn, curtainFor != m.selectedID { startCurtain() }
+        raiseOverlays()
+        if a || b { refocus() }          // le premier répondant ne bouge que si la plaque ou le rideau apparaît ou disparaît
+    }
+
+    @discardableResult
+    private func setPlate(_ id: UUID?) -> Bool {
+        guard id != plateID || (id != nil && plateView == nil) else { return false }
+        plateID = id
+        guard let id else { plateView?.isHidden = true; return true }
+        let p: LockCoverHost
+        if let e = plateView { p = e; p.rootView = LockPlate(accountID: id) }
+        else {
+            p = LockCoverHost(rootView: LockPlate(accountID: id))
+            p.frame = bounds; p.autoresizingMask = [.width, .height]
+            addSubview(p)
+            plateView = p
+        }
+        p.isHidden = false
+        return true
+    }
+
+    /// Le rideau se tire : la page est couverte tout de suite (fond plein, voile, carte), puis l'image floutée arrive sous le voile. Une page fermée par le
+    /// verrou n'est jamais prise en image : la plaque reste dessous, floutée par SwiftUI. Le rideau levé, la vue web reprend le premier répondant.
+    @discardableResult
+    private func setCurtain(_ on: Bool) -> Bool {
+        guard on != curtainOn else { return false }
+        curtainOn = on
+        guard on else { curtainView.dismiss(); curtainFor = nil; return true }
+        startCurtain()
+        return true
+    }
+
+    private func startCurtain() {
+        let m = AppModel.shared
+        let id = m.selectedID
+        curtainFor = id
+        let wv = id.flatMap { m.sessions[$0]?.webView }
+        let pageVisible = wv != nil && wv?.superview === self && wv?.isHidden == false && plateID == nil
+        if curtainView.superview !== self { curtainView.frame = bounds; curtainView.autoresizingMask = [.width, .height]; addSubview(curtainView) }
+        curtainView.show(solid: plateID == nil)
+        raiseOverlays()
+        if pageVisible, let wv {
+            let cfg = WKSnapshotConfiguration()
+            cfg.snapshotWidth = NSNumber(value: Double(max(100, bounds.width / 2)))           // réduite, puis floutée avec un rayon de 30
+            wv.takeSnapshot(with: cfg) { [weak self] img, _ in
+                guard let self, self.curtainOn, self.curtainFor == id else { return }
+                self.curtainView.present(blurred: img.flatMap { FeedVeilView.blur($0, radius: 30) })
+            }
+        }
+    }
+
+    /// Le premier répondant : le rideau, sinon la plaque d'un compte fermé, sinon la vue web du compte choisi (si la fenêtre est la fenêtre clé).
+    func refocus() {
+        guard let w = window else { return }
+        if curtainOn { if w.firstResponder !== curtainView { w.makeFirstResponder(curtainView) }; return }
+        if let p = plateView, plateID != nil, !p.isHidden { if w.firstResponder !== p { w.makeFirstResponder(p) }; return }
+        guard w.isKeyWindow || w.firstResponder === curtainView || w.firstResponder === plateView,
+              let id = AppModel.shared.selectedID, !Glance.shared.lent.contains(id),
+              let wv = AppModel.shared.sessions[id]?.webView, wv.superview === self, !wv.isHidden else { return }
+        if w.firstResponder !== wv { w.makeFirstResponder(wv) }
     }
 
     /// Le coup d'œil rend la vue web d'un compte : elle reprend la taille de la carte ; le clavier ne lui revient que si la fenêtre principale est clé.
@@ -843,10 +946,10 @@ final class WebHostView: NSView {
         wv.removeFromSuperview()
         wv.frame = bounds
         wv.autoresizingMask = [.width, .height]
-        wv.isHidden = (id != selected)
+        wv.isHidden = (id != selected) || LockCenter.shared.isLocked(id)
         addSubview(wv)
         raiseOverlays()
-        if id == selected, let w = window, w.isKeyWindow { w.makeFirstResponder(wv) }
+        if id == selected, let w = window, w.isKeyWindow { refocus() }
     }
 }
 
@@ -1004,9 +1107,17 @@ struct DigestEntryRow: View {
     let hover: Bool
     let onHover: (Bool) -> Void
     @ObservedObject private var store = PeopleStore.shared
+    @ObservedObject private var lock = LockCenter.shared
 
     private var person: Person? { entry.personID.flatMap { store.person($0) } }
     private var account: Account? { entry.accountID.flatMap { id in AppModel.shared.accounts.first { $0.id == id } } }
+    /// Le compte d'une personne dont les noms sont masqués : sa tuile et son nom remplacent le visage et le nom.
+    private var hiddenAccount: Account? {
+        guard let p = person, lock.fullyHidden(p), let id = p.latest?.accountID else { return nil }
+        return AppModel.shared.accounts.first { $0.id == id }
+    }
+    /// Tant que le compte est fermé, l'aperçu devient « Message verrouillé ».
+    private var locked: Bool { person.map { lock.previewLocked($0) } ?? entry.accountID.map { lock.isLocked($0) } ?? false }
 
     private func capsule(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
         HStack(spacing: 6) {
@@ -1022,12 +1133,13 @@ struct DigestEntryRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            if let person { PersonAvatar(person: person, size: 36, badge: 15) }
+            if let h = hiddenAccount { ServiceTile(account: h, icon: AppModel.shared.sessions[h.id]?.icon, size: 36).glyph(0.46) }
+            else if let person { PersonAvatar(person: person, size: 36, badge: 15) }
             else if let account { ServiceTile(account: account, icon: AppModel.shared.sessions[account.id]?.icon, size: 36).glyph(0.46) }
             // la ligne du nom porte l'heure (ou « Plus tard » et « Fait » au survol) ; la phrase dessous prend toute la largeur
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 5) {
-                    Text(person?.displayName ?? account?.displayName ?? "").font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    Text(hiddenAccount.map { lock.name($0.id) } ?? person?.displayName ?? account?.displayName ?? "").font(.system(size: 13, weight: .semibold)).lineLimit(1)
                     if person?.close == true { Image(systemName: "star").font(.system(size: 11)).foregroundStyle(Theme.text2) }
                     if person?.muted == true { Image(systemName: "bell.slash").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.text3) }
                     Text("· " + (person == nil ? (entry.count == 1 ? L.t("calm.notifs.1") : L.t("calm.notifs.n", entry.count)) : Calm.msgs(entry.count)))
@@ -1036,7 +1148,14 @@ struct DigestEntryRow: View {
                     if !hover { Text(PeopleFormat.stamp(entry.last)).font(.system(size: 11).monospacedDigit()).foregroundStyle(Theme.text3).lineLimit(1) }
                 }
                 .frame(height: 18)
-                Text(entry.text).font(.system(size: 12.5)).foregroundStyle(Theme.text2).lineSpacing(3).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                Group {
+                    if locked {
+                        HStack(spacing: 5) { Image(systemName: "lock").font(.system(size: 11)).foregroundStyle(Theme.text3); Text(L.t("lock.msg")) }
+                    } else {
+                        Text(entry.text.isEmpty ? Calm.msgs(entry.count) : entry.text)
+                    }
+                }
+                .font(.system(size: 12.5)).foregroundStyle(Theme.text2).lineSpacing(3).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     .padding(.trailing, 125)          // la place des deux capsules du survol : la phrase ne saute pas quand elles apparaissent
             }
             .overlay(alignment: .topTrailing) {

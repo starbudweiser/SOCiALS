@@ -575,7 +575,8 @@ final class PeopleStore: ObservableObject {
             people[i].state = .waiting; people[i].digestID = nil; changed()          // elle quitte le résumé
         }
         if let ident = p.identities.filter({ $0.accountID == target }).max(by: { $0.last < $1.last }) {
-            m.sessions[target]?.replayClick(noteID: ident.noteID, link: ident.link)
+            // un compte fermé : le rejeu du clic attend son ouverture (la personne s'ouvre sur la plaque de verrou)
+            LockCenter.shared.whenUnlocked(target) { m.sessions[target]?.replayClick(noteID: ident.noteID, link: ident.link) }
         }
         if suggest, !glance, account == nil, let q = suggestion(for: id) {
             // une autre identité au nom proche : « La même personne ? » (bulle sous la capsule de la personne)
@@ -799,7 +800,36 @@ final class PeopleStore: ObservableObject {
         guard !DemoMode.enabled else { return }
         try? FileManager.default.createDirectory(at: Paths.support, withIntermediateDirectories: true)
         let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys]; enc.dateEncodingStrategy = .iso8601
-        if let d = try? enc.encode(PeopleFile(people: people, declined: declined.sorted(), digest: digest, held: heldAccounts, log: calmLog, lastMoment: lastMoment)) { try? d.write(to: Self.file, options: .atomic) }
+        if let d = try? enc.encode(redactedForDisk()) { try? d.write(to: Self.file, options: .atomic) }
+    }
+
+    /// Ce qui part sur le disque : une COPIE où les aperçus et les messages récents des comptes protégés sont vidés (identités, entrées de résumé, comptes gardés).
+    /// En mémoire rien n'est effacé, sinon les aperçus disparaîtraient aussi après le déverrouillage. Les noms et les avatars restent.
+    private func redactedForDisk() -> PeopleFile {
+        let lock = LockCenter.shared
+        var out = people
+        var protectedPeople = Set<UUID>()
+        for i in out.indices {
+            var touched = false
+            for j in out[i].identities.indices where lock.isProtected(out[i].identities[j].accountID) {
+                out[i].identities[j].preview = ""
+                out[i].identities[j].recent = []
+                touched = true
+            }
+            if touched { protectedPeople.insert(out[i].id) }
+        }
+        var dg = digest
+        if var d = dg {
+            for k in d.entries.indices {
+                let e = d.entries[k]
+                let prot = e.personID.map { protectedPeople.contains($0) } ?? e.accountID.map { lock.isProtected($0) } ?? false
+                if prot { d.entries[k].preview = ""; d.entries[k].text = "" }
+            }
+            dg = d
+        }
+        var held = heldAccounts
+        for k in held.indices where lock.isProtected(held[k].accountID) { held[k].lastTitle = "" }
+        return PeopleFile(people: out, declined: declined.sorted(), digest: dg, held: held, log: calmLog, lastMoment: lastMoment)
     }
 
     // MARK: essais (`--people <état>`, `--people-ingest`)
@@ -911,6 +941,63 @@ final class PeopleStore: ObservableObject {
         changed()
     }
 
+    /// `--lock-act dumpdisk` : ce que `people.json` contiendrait. Aucun aperçu ni message récent d'un compte protégé ne doit s'y trouver ; ceux des autres restent.
+    func demoDiskCheck() -> String {
+        let enc = JSONEncoder(); enc.dateEncodingStrategy = .iso8601
+        guard let data = try? enc.encode(redactedForDisk()), let json = String(data: data, encoding: .utf8) else { return "disque : encodage impossible" }
+        let lock = LockCenter.shared
+        var secret: [String] = [], other: [String] = []
+        for p in people {
+            for i in p.identities {
+                let texts = ([i.preview] + i.recent.map { $0.text }).filter { !$0.isEmpty }
+                if lock.isProtected(i.accountID) { secret += texts } else { other += texts }
+            }
+        }
+        for e in digest?.entries ?? [] {
+            let prot = e.personID.flatMap { person($0)?.identities.contains { lock.isProtected($0.accountID) } } ?? e.accountID.map { lock.isProtected($0) } ?? false
+            if prot { secret += [e.preview].filter { !$0.isEmpty } }
+        }
+        for h in heldAccounts where lock.isProtected(h.accountID) { secret += [h.lastTitle].filter { !$0.isEmpty } }
+        let leaked = secret.filter { json.contains($0.replacingOccurrences(of: "\"", with: "\\\"")) }
+        let kept = other.filter { json.contains($0.replacingOccurrences(of: "\"", with: "\\\"")) }
+        return "disque : \(secret.count) texte(s) de comptes protégés, \(leaked.count) présent(s) dans people.json" + (leaked.isEmpty ? "" : " → " + leaked.joined(separator: " | ")) + " · \(kept.count)/\(other.count) texte(s) des autres comptes conservés"
+    }
+
+    /// La liste fictive des maquettes V1 à V4 du verrou et du rideau, à l'heure de la maquette : vendredi 13 novembre 2026, 18:30.
+    /// Nora Blanc et Cabinet Faure écrivent à « WhatsApp · Pro » (protégé) ; Léa Martin à « WhatsApp · Perso ».
+    func loadDemoLock(_ state: String) {
+        guard DemoMode.enabled else { return }
+        let cal = Calendar.current
+        var c = DateComponents(); c.year = 2026; c.month = 11; c.day = 13; c.hour = 18; c.minute = 30
+        let now = cal.date(from: c) ?? Date()
+        PeopleClock.base = now
+        func at(_ h: Int, _ m: Int, day: Int = 0) -> Date {
+            let d = cal.date(byAdding: .day, value: day, to: cal.startOfDay(for: now)) ?? now
+            return cal.date(bySettingHour: h, minute: m, second: 0, of: d) ?? d
+        }
+        let acc = AppModel.shared.accounts
+        func person(_ key: String, _ label: String, _ name: String, tone: Int, count: Int, _ preview: String, _ last: Date, state st: Person.State = .waiting, date: Date? = nil) -> Person {
+            var i = Identity(accountID: acc.first { $0.key == key && $0.label == label }?.id ?? UUID(), name: name)
+            i.count = count; i.preview = preview; i.last = last
+            i.recent = preview.isEmpty ? [] : [Recent(text: preview, date: last)]
+            var p = Person(identities: [i]); p.tone = tone; p.state = st; p.date = date
+            return p
+        }
+        PeoplePrefs.demoIntroShown = true
+        declined = []; digest = nil; heldAccounts = []; calmLog = []
+        CalmPrefs.mode = .now
+        people = [
+            person("wa", "Pro", "Nora Blanc", tone: 5, count: 2, "On se voit demain pour le contrat ?", at(18, 20)),
+            person("wa", "Pro", "Cabinet Faure", tone: 2, count: 1, "Votre dossier est prêt, passez le signer.", at(17, 5)),
+            person("wa", "Perso", "Léa Martin", tone: 0, count: 2, "J'ai réservé chez Fernand, 20 h 30.", at(18, 4)),
+            person("ms", "", "Karim Benali", tone: 1, count: 1, "Tu passes à quelle heure samedi ?", at(17, 52)),
+            person("sl", "", "Équipe Atlas", tone: 3, count: 3, "Sophie : la démo passe à jeudi 10 h", at(17, 30)),
+            person("ig", "", "Nina Costa", tone: 6, count: 0, "Merci !", at(12, 0), state: .later, date: at(9, 0, day: 3)),
+            person("tg", "", "Marc Roux", tone: 4, count: 0, "À demain", at(15, 40), state: .recent, date: at(15, 40)),
+        ]
+        changed()
+    }
+
     /// `--people-ingest "Nom|clé|texte"` : simule une notification reçue par le compte de cette clé.
     func demoIngest(_ spec: String) {
         let p = spec.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
@@ -964,11 +1051,21 @@ struct PersonAvatar: View {
     var badge: CGFloat? = nil
     /// Le compte de la pastille ; par défaut celui du dernier message.
     var accountID: UUID? = nil
+    /// Sous le rideau (`.redacted`), ni photo, ni initiales, ni pastille : un cercle plein.
+    @Environment(\.redactionReasons) private var redaction
 
     var body: some View {
+        if redaction.contains(.placeholder) {
+            Circle().fill(Theme.fill2).frame(width: size, height: size)
+        } else {
+            visible
+        }
+    }
+
+    private var visible: some View {
         let img = PeopleStore.shared.image(for: person)
         let tone = PeopleFormat.tones[person.toneIndex % PeopleFormat.tones.count]
-        ZStack {
+        return ZStack {
             if let img {
                 Image(nsImage: img).resizable().interpolation(.high).scaledToFill()
             } else {
@@ -1044,7 +1141,8 @@ extension PeopleStore {
             entries.append(fresh(people[i], &jobs))
         }
         for a in accounts {
-            entries.append(DigestEntry(personID: nil, accountID: a.accountID, count: a.count, last: a.last, preview: a.lastTitle, text: a.lastTitle, ai: false))
+            entries.append(DigestEntry(personID: nil, accountID: a.accountID, count: a.count, last: a.last, preview: a.lastTitle,
+                                       text: LockCenter.shared.isProtected(a.accountID) ? "" : a.lastTitle, ai: false))
         }
         entries.sort { $0.last > $1.last }
         let d = Digest(id: id, kind: kind, moment: kind == .moment ? moment : now, deliveredAt: now, entries: entries)
@@ -1078,10 +1176,14 @@ extension PeopleStore {
     }
 
     private func fresh(_ p: Person, _ jobs: inout [CalmWriter.Job]) -> DigestEntry {
-        let e = DigestEntry(personID: p.id, accountID: nil, count: max(1, p.count), last: p.lastDate, preview: p.preview,
-                            text: CalmWriter.fallback(count: max(1, p.count), preview: p.preview), ai: false)
-        let texts = p.identities.flatMap { $0.recent }.sorted { $0.date < $1.date }.suffix(10).map { $0.text }
-        if !texts.isEmpty { jobs.append(CalmWriter.Job(entryID: e.id, name: p.displayName, messages: texts)) }
+        // le dernier message vient d'un compte protégé : la phrase reste « %d messages », jamais d'aperçu ; ses messages ne vont jamais à Apple Intelligence
+        let lock = LockCenter.shared
+        let n = max(1, p.count)
+        let prot = p.latest.map { lock.isProtected($0.accountID) } ?? false
+        let e = DigestEntry(personID: p.id, accountID: nil, count: n, last: p.lastDate, preview: p.preview,
+                            text: prot ? Calm.msgs(n) : CalmWriter.fallback(count: n, preview: p.preview), ai: false)
+        let texts = p.identities.filter { !lock.isProtected($0.accountID) }.flatMap { $0.recent }.sorted { $0.date < $1.date }.suffix(10).map { $0.text }
+        if !prot, !texts.isEmpty { jobs.append(CalmWriter.Job(entryID: e.id, name: p.displayName, messages: texts)) }
         return e
     }
 
