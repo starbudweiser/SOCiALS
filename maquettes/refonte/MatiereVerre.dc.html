@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>SOCiALS — Matière, verre</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="socials.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.mf{height:36px;border-radius:18px;padding:3px;display:flex;gap:2px;flex:none}
+.mf span{height:30px;padding:0 13px;border-radius:15px;display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;color:var(--text2);white-space:nowrap}
+.mf span.on{background:var(--fill2);color:var(--text)}
+.mf .ico{width:14px;height:14px}
+.pv{position:absolute;border-radius:16px;padding:14px}
+.opt{display:flex;align-items:center;height:30px;padding:0 10px;border-radius:8px;font-size:13px}
+.opt.hov{background:var(--fill2)}
+.opt .r{margin-left:auto;font-size:12px;color:var(--text2);font-variant-numeric:tabular-nums}
+.chk{width:16px;flex:none}
+.wl{width:330px;flex:none;border-right:.5px solid var(--sep);background:var(--win);display:flex;flex-direction:column}
+.wr{height:68px;display:flex;align-items:center;gap:12px;padding:0 14px}
+.wc{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:#21c063;color:#fff;font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.wchips{display:flex;gap:6px;padding:0 14px 8px}
+.wchips span{height:26px;padding:0 11px;border-radius:13px;background:var(--fill);font-size:12px;color:var(--text2);display:inline-flex;align-items:center}
+.wchips span.on{background:rgba(33,192,99,.18);color:#21c063;font-weight:600}
+.t-dark .waout{background:#144d37;color:#e9edef}
+.t-light .waout{background:#d9fdd3;color:#111b21}
+.waout{border-bottom-right-radius:6px;align-self:flex-end}
+.strip{display:flex;gap:9px;align-items:center}
+.idn{display:flex;align-items:center;gap:10px;height:44px;padding:0 10px}
+
+.t-dark { --solid: #232327; --solid2: #2c2c31; }
+.t-light { --solid: #ffffff; --solid2: #ffffff; }
+.flat .glass { background: var(--solid); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 0 0 .5px var(--sep); }
+.flat .glass2 { background: var(--solid2); -webkit-backdrop-filter: none; backdrop-filter: none;
+                box-shadow: 0 0 0 .5px var(--sep), 0 12px 32px rgba(0, 0, 0, .22); }
+</style>
+</helmet>
+<div class="sc {{themeClass}}" style="width: 1280px; height: 800px;">
+  <div class="wall"></div>
+
+  <div class="win" style="left: 60px; top: 40px; width: 1160px; height: 720px;">
+    <div style="position: absolute; inset: 0; background: var(--chat);"></div>
+    <div style="position: absolute; top: 60px; left: 316px; right: 8px; bottom: 8px; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 .5px var(--sep); display: flex;">
+      <div class="wl">
+        <div style="height: 60px; display: flex; align-items: center; padding: 0 16px; flex: none;"><span style="font-size: 19px; font-weight: 700; flex: 1;">Discussions</span><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" style="width: 18px; height: 18px; color: var(--text2); margin-right: 14px;"><path d="M13 9v3.5a1.5 1.5 0 01-1.5 1.5h-8A1.5 1.5 0 012 12.5v-8A1.5 1.5 0 013.5 3H7"></path><path d="M11.8 2.2l2 2L8.5 9.5 6 10l.5-2.5z"></path></svg><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" style="width: 18px; height: 18px; color: var(--text2);"><circle cx="8" cy="3.5" r=".9"></circle><circle cx="8" cy="8" r=".9"></circle><circle cx="8" cy="12.5" r=".9"></circle></svg></div>
+        <div style="padding: 0 14px 10px; flex: none;"><div class="field" style="border-radius: 18px; height: 34px; gap: 9px; color: var(--text3);"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" style="width: 14px; height: 14px;"><circle cx="7" cy="7" r="4.5"></circle><path d="M10.4 10.4L14 14"></path></svg>Rechercher</div></div>
+        <div class="wchips"><span class="on">Toutes</span><span>Non lues</span><span>Favoris</span><span>Groupes</span></div>
+        <div class="wr" style="background: var(--fill);"><span class="av g1" style="width: 44px; height: 44px; font-size: 14px;">LM</span><div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px;"><div style="display: flex; gap: 6px;"><span class="one" style="flex: 1; font-size: 14px;">Léa Martin</span><span class="meta" style="color: #21c063;">18:04</span></div><div style="display: flex; gap: 6px; align-items: center;"><span class="one muted" style="flex: 1; font-size: 12.5px;">J'ai réservé chez Fernand, 20 h 30.</span><span class="wc">2</span></div></div></div><div class="wr"><span class="av g8" style="width: 44px; height: 44px; font-size: 14px;">M</span><div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px;"><div style="display: flex; gap: 6px;"><span class="one" style="flex: 1; font-size: 14px;">Maman</span><span class="meta">16:40</span></div><div style="display: flex; gap: 6px; align-items: center;"><span class="one muted" style="flex: 1; font-size: 12.5px;">Bisous, à dimanche</span></div></div></div><div class="wr"><span class="av g3" style="width: 44px; height: 44px; font-size: 14px;">TG</span><div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px;"><div style="display: flex; gap: 6px;"><span class="one" style="flex: 1; font-size: 14px;">Thomas Girard</span><span class="meta">Hier</span></div><div style="display: flex; gap: 6px; align-items: center;"><span class="one muted" style="flex: 1; font-size: 12.5px;">Vous : Merci pour hier !</span></div></div></div><div class="wr"><span class="av g5" style="width: 44px; height: 44px; font-size: 14px;">CV</span><div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px;"><div style="display: flex; gap: 6px;"><span class="one" style="flex: 1; font-size: 14px;">Club vélo Lyon</span><span class="meta">Hier</span></div><div style="display: flex; gap: 6px; align-items: center;"><span class="one muted" style="flex: 1; font-size: 12.5px;">Paul : sortie dimanche 8 h</span></div></div></div><div class="wr"><span class="av g6" style="width: 44px; height: 44px; font-size: 14px;">CR</span><div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px;"><div style="display: flex; gap: 6px;"><span class="one" style="flex: 1; font-size: 14px;">Camille Roux</span><span class="meta">Mer.</span></div><div style="display: flex; gap: 6px; align-items: center;"><span class="one muted" style="flex: 1; font-size: 12.5px;">Photo</span></div></div></div><div class="wr"><span class="av g7" style="width: 44px; height: 44px; font-size: 14px;">FD</span><div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px;"><div style="display: flex; gap: 6px;"><span class="one" style="flex: 1; font-size: 14px;">Famille Durand</span><span class="meta">Mar.</span></div><div style="display: flex; gap: 6px; align-items: center;"><span class="one muted" style="flex: 1; font-size: 12.5px;">Papa : on fête ça samedi ?</span></div></div></div>
+      </div>
+      <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--win);">
+        <div style="height: 60px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: .5px solid var(--sep);">
+          <span class="av g1" style="width: 40px; height: 40px; font-size: 13px;">LM</span>
+          <div style="flex: 1;"><div style="font-weight: 600; font-size: 14px;">Léa Martin</div><div class="muted" style="font-size: 12px;">vu aujourd'hui à 18:04</div></div>
+          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true" style="width: 18px; height: 18px; color: var(--text2);"><circle cx="7" cy="7" r="4.5"></circle><path d="M10.4 10.4L14 14"></path></svg>
+        </div>
+        <div style="flex: 1; padding: 18px 22px; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; background: var(--chat);">
+          <div style="align-self: center; margin-bottom: 8px;"><span class="cap fill" style="height: 22px; font-size: 11px; color: var(--text2);">Aujourd'hui</span></div>
+          <div class="bub bin">Coucou ! Tu es toujours partant pour samedi soir ?</div>
+          <div class="meta" style="margin: 0 0 4px 6px;">17:58</div>
+          <div class="bub waout">Carrément. On se retrouve où ?</div>
+          <div class="meta" style="align-self: flex-end; margin: 0 6px 4px 0;">18:01</div>
+          <div class="bub bin">J'ai réservé chez Fernand, 20 h 30.</div>
+          <div class="bub bin">Karim vient aussi, il te demande l'heure sur Messenger.</div>
+          <div class="meta" style="margin: 0 0 0 6px;">18:04</div>
+        </div>
+        <div style="height: 58px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px; background: var(--win);">
+          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true" style="width: 20px; height: 20px; color: var(--text2);"><path d="M8 3v10M3 8h10"></path></svg>
+          <div style="flex: 1; height: 38px; border-radius: 19px; background: var(--fill); display: flex; align-items: center; padding: 0 16px;"><span class="faint">Entrez un message</span></div>
+          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true" style="width: 20px; height: 20px; color: var(--text2);"><rect x="6" y="2" width="4" height="7.5" rx="2"></rect><path d="M3.8 8a4.2 4.2 0 008.4 0M8 12.2V14"></path></svg>
+        </div>
+      </div>
+    </div>
+    <div class="tbar" style="left: 316px;">
+      <div class="glass navg">
+        <span><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5"></path></svg></span>
+        <span style="opacity: .35;"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5l4.5 4.5L6 12.5"></path></svg></span>
+        <span><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3"></path></svg></span>
+      </div>
+      <div class="glass idcap" data-m="pc" style="padding: 0 11px 0 8px;">
+        <span class="av g1" style="width: 28px; height: 28px; font-size: 10px;">LM</span>
+        <div style="display: flex; flex-direction: column;"><span style="font-weight: 600;">Léa Martin</span><span class="muted" style="font-size: 11px;">WhatsApp · 18:04</span></div>
+        <span style="width: .5px; height: 22px; background: var(--sep); margin: 0 2px;"></span><span class="tile wa" style="width: 22px; height: 22px; font-size: 11px; box-shadow: 0 0 0 2px var(--win), 0 0 0 3.5px var(--accent);">W</span><span class="tile ig" style="width: 22px; height: 22px; font-size: 11px;">I<span class="dot"></span></span>
+      </div>
+      <div class="glass mf">
+        <span data-m="pt"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"></circle><path d="M8 4.8V8l2.2 1.5"></path></svg>Plus tard</span>
+        <span><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"></path></svg>Fait</span>
+      </div>
+      <div style="flex: 1;"></div><div class="glass vseg" style="display: flex; height: 36px; border-radius: 18px; padding: 3px; gap: 0;"><span style="width: 36px; height: 30px; border-radius: 15px; display: flex; align-items: center; justify-content: center; background: var(--fill2);"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" style="width: 15px; height: 15px;"><rect x="3" y="3" width="10" height="10" rx="2"></rect></svg></span><span style="width: 36px; height: 30px; border-radius: 15px; display: flex; align-items: center; justify-content: center; color: var(--text2);"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" style="width: 15px; height: 15px;"><rect x="2" y="3" width="5" height="10" rx="1.4"></rect><rect x="9" y="3" width="5" height="10" rx="1.4"></rect></svg></span></div>
+      <button class="glass rbtn" aria-label="Ne pas déranger"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 9.6A5.5 5.5 0 016.4 3a5.5 5.5 0 106.6 6.6z"></path></svg></button>
+      <div class="glass cap" data-m="ak" style="height: 36px; padding: 0 14px; color: var(--text2); font-weight: 400;">
+        <svg class="ico" viewBox="0 0 16 16" aria-hidden="true" style="width: 13px; height: 13px;"><circle cx="7" cy="7" r="4.5"></circle><path d="M10.4 10.4L14 14"></path></svg>Aller à…<span class="faint" style="font-size: 11px; margin-left: 6px;">⌘K</span>
+      </div>
+    </div>
+    <div class="glass side">
+      <div class="sidetop">
+        <div class="lights" style="margin-left: 6px;"><i></i><i></i><i></i></div>
+        <div style="flex: 1;"></div>
+        <button class="ibtn" aria-label="Masquer la barre latérale"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="2"></rect><path d="M6.2 3v10"></path></svg></button>
+      </div>
+      <div class="cap fill" style="height: 30px; gap: 8px; color: var(--text3); font-weight: 400; padding: 0 12px; flex: none;">
+        <svg class="ico" viewBox="0 0 16 16" aria-hidden="true" style="width: 14px; height: 14px;"><circle cx="7" cy="7" r="4.5"></circle><path d="M10.4 10.4L14 14"></path></svg><span style="flex: 1;">Rechercher une personne</span>
+      </div>
+      <div class="seg" style="margin: 10px 0 4px; flex: none;"><span class="on">Personnes</span><span>Services</span></div>
+      <div style="padding: 12px 10px 6px; display: flex; align-items: baseline;"><span class="sec" style="flex: 1;">Vous attendent</span><span class="sec faint num">4</span></div><div class="row sel" style="height: 54px;"><span class="av g1" style="width: 36px; height: 36px; font-size: 13px;">LM<span class="b wa">W</span></span><div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px;"><div style="display: flex; align-items: center; gap: 6px;"><span class="one" style="flex: 1; font-weight: 600;">Léa Martin</span><span class="meta">18:04</span></div><div style="display: flex; align-items: center; gap: 6px;"><span class="one muted" style="flex: 1; font-size: 12px;">J'ai réservé chez Fernand, 20 h 30.</span><span class="cnt">3</span></div></div></div><div class="row" style="height: 54px;"><span class="av g2" style="width: 36px; height: 36px; font-size: 13px;">KB<span class="b ms">M</span></span><div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px;"><div style="display: flex; align-items: center; gap: 6px;"><span class="one" style="flex: 1; font-weight: 600;">Karim Benali</span><span class="meta">17:52</span></div><div style="display: flex; align-items: center; gap: 6px;"><span class="one muted" style="flex: 1; font-size: 12px;">Tu passes à quelle heure samedi ?</span><span class="cnt">1</span></div></div></div><div class="row" style="height: 54px;"><span class="av g4" style="width: 36px; height: 36px; font-size: 13px;">EA<span class="b sl">S</span></span><div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px;"><div style="display: flex; align-items: center; gap: 6px;"><span class="one" style="flex: 1; font-weight: 600;">Équipe Atlas</span><span class="meta">17:30</span></div><div style="display: flex; align-items: center; gap: 6px;"><span class="one muted" style="flex: 1; font-size: 12px;">Sophie : la démo passe à jeudi 10 h</span><span class="cnt">3</span></div></div></div><div class="row" style="height: 54px;"><span class="av g3" style="width: 36px; height: 36px; font-size: 13px;">JD<span class="b li">in</span></span><div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px;"><div style="display: flex; align-items: center; gap: 6px;"><span class="one" style="flex: 1; font-weight: 600;">Julien Dubois</span><span class="meta">9:00</span></div><div style="display: flex; align-items: center; gap: 6px;"><span style="flex: 1; min-width: 0; font-size: 12px; display: flex; align-items: center; gap: 4px;"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" style="width: 11px; height: 11px; color: var(--accent); flex: none;"><circle cx="8" cy="8" r="6"></circle><path d="M8 4.8V8l2.2 1.5"></path></svg><span class="one muted"><span style="color: var(--accent);">Rappel</span> · Le devis est en pièce jointe</span></span></div></div></div><div style="padding: 16px 10px 6px; display: flex; align-items: baseline;"><span class="sec" style="flex: 1;">Plus tard</span></div><div class="row" style="height: 42px;"><span class="av g7" style="width: 28px; height: 28px; font-size: 10px;">NC<span class="b ig" style="width: 13px; height: 13px; font-size: 7.5px;">I</span></span><span class="one" style="flex: 1;">Nina Costa</span><span class="meta" style="display: inline-flex; align-items: center; gap: 4px;"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" style="width: 12px; height: 12px;"><circle cx="8" cy="8" r="6"></circle><path d="M8 4.8V8l2.2 1.5"></path></svg>Lun. 9:00</span></div><div style="padding: 16px 10px 6px; display: flex; align-items: baseline;"><span class="sec" style="flex: 1;">Récemment</span></div><div class="row" style="height: 42px;"><span class="av g6" style="width: 28px; height: 28px; font-size: 10px;">SL<span class="b ig" style="width: 13px; height: 13px; font-size: 7.5px;">I</span></span><span class="one" style="flex: 1;">Sophie Laurent</span><span class="meta">16:12</span></div><div class="row" style="height: 42px;"><span class="av g5" style="width: 28px; height: 28px; font-size: 10px;">MR<span class="b tg" style="width: 13px; height: 13px; font-size: 7.5px;">T</span></span><span class="one" style="flex: 1;">Marc Roux</span><span class="meta">15:40</span></div>
+      <div style="margin-top: auto; padding: 10px 4px 0; border-top: 0.5px solid var(--sep); flex: none;">
+        <div class="sec" style="margin: 0 2px 8px;">Services</div>
+        <div class="strip"><span class="tile wa" style="width: 26px; height: 26px; font-size: 12px;">W<span class="dot"></span></span><span class="tile ms" style="width: 26px; height: 26px; font-size: 12px;">M<span class="dot"></span></span><span class="tile ig" style="width: 26px; height: 26px; font-size: 12px;">I</span><span class="tile tg" style="width: 26px; height: 26px; font-size: 12px;">T</span><span class="tile sl" style="width: 26px; height: 26px; font-size: 12px;">S<span class="dot"></span></span><span class="tile dc" style="width: 26px; height: 26px; font-size: 12px;">D</span><span class="tile gl" style="width: 26px; height: 26px; font-size: 12px;">G</span><button class="ibtn fill" style="width: 26px; height: 26px; border-radius: 8px; color: var(--accent);" aria-label="Ajouter un service"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" style="width: 13px; height: 13px; stroke-width: 2;"><path d="M8 3v10M3 8h10"></path></svg></button></div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { themeClass: 't-' + (this.props.theme ?? 'dark') };
+  }
+}
+</script>
+</body>
+</html>

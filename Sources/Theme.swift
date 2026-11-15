@@ -1,5 +1,5 @@
-// SOCiALS — éléments d'interface « Design Apple Stephan » : matières, couleurs système, capsules, tuiles de service.
-// Mesures reprises des maquettes validées (voir la section « Design Apple Stephan » de Socle).
+// SOCiALS — éléments d'interface « Flat Mat Design » : matières, couleurs système, capsules, tuiles de service.
+// Mesures reprises des maquettes validées (voir les sections « Design Apple Stephan » et « Flat Mat Design » de Socle).
 import AppKit
 import SwiftUI
 
@@ -92,58 +92,14 @@ struct VisualEffect: NSViewRepresentable {
     func updateNSView(_ v: NSVisualEffectView, context: Context) { v.material = material; v.blendingMode = blending }
 }
 
-// MARK: - Verre
+// MARK: - Matière mate (Flat Mat Design)
 
-/// Matière de verre des maquettes : `NSGlassEffectView` (macOS 26 et plus, coins par `cornerRadius`) ; de macOS 14 à 25,
-/// un `NSVisualEffectView` arrondi, auquel `glass(radius:)` ajoute le filet et l'ombre.
-struct GlassBackground: NSViewRepresentable {
-    var radius: CGFloat
-    /// Verre plus dense (feuille d'ajout, infobulle) : `--glass2` des maquettes.
-    var strong = false
-
-    /// `SOCIALS_NOGLASS=1` force le repli, pour l'essayer sur un Mac récent.
-    static var native: Bool {
-        if #available(macOS 26.0, *) { return ProcessInfo.processInfo.environment["SOCIALS_NOGLASS"] != "1" }
-        return false
-    }
-
-    private static func mask(_ r: CGFloat) -> NSImage {
-        let d = r * 2 + 1
-        let img = NSImage(size: NSSize(width: d, height: d), flipped: false) { rect in
-            NSColor.black.setFill(); NSBezierPath(roundedRect: rect, xRadius: r, yRadius: r).fill(); return true
-        }
-        img.capInsets = NSEdgeInsets(top: r, left: r, bottom: r, right: r)
-        img.resizingMode = .stretch
-        return img
-    }
-
-    private static let strongTint = NSColor(name: nil) { a in
-        a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 0.23, alpha: 0.72) : NSColor(white: 1, alpha: 0.80)
-    }
-
-    func makeNSView(context: Context) -> NSView {
-        if #available(macOS 26.0, *), Self.native {
-            let g = NSGlassEffectView()
-            g.cornerRadius = radius
-            g.tintColor = strong ? Self.strongTint : nil
-            return g
-        }
-        let v = NSVisualEffectView()
-        v.material = strong ? .menu : .sidebar
-        v.blendingMode = .behindWindow
-        v.state = .followsWindowActiveState
-        v.maskImage = Self.mask(radius)
-        return v
-    }
-
-    func updateNSView(_ v: NSView, context: Context) {
-        if #available(macOS 26.0, *), let g = v as? NSGlassEffectView {
-            g.cornerRadius = radius
-            g.tintColor = strong ? Self.strongTint : nil
-        } else if let e = v as? NSVisualEffectView {
-            e.maskImage = Self.mask(radius)
-        }
-    }
+/// Surfaces mates de « Flat Mat Design » (Socle) : opaques, sans flou. Surface posée (`--solid`) pour le panneau latéral et
+/// les capsules d'outils ; surface flottante (`--solid2`) pour ce qui passe au-dessus du contenu (feuille, « Aller à… »,
+/// Coup d'œil, bulles), seule à porter une ombre. Maquettes M2 à M4 de la page « 9 · Matière ».
+extension Theme {
+    static let solid = dyn(dark: NSColor(srgbRed: 0x23 / 255, green: 0x23 / 255, blue: 0x27 / 255, alpha: 1), light: .white)
+    static let solid2 = dyn(dark: NSColor(srgbRed: 0x2c / 255, green: 0x2c / 255, blue: 0x31 / 255, alpha: 1), light: .white)
 }
 
 private struct GlassModifier: ViewModifier {
@@ -153,21 +109,19 @@ private struct GlassModifier: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content
             .background {
-                ZStack {
-                    if !GlassBackground.native {
-                        // ombre portée hors du panneau seulement (le verre est translucide : elle ne doit pas le traverser)
-                        shape.fill(Color.black).shadow(color: .black.opacity(0.16), radius: 15, y: 10)
-                            .mask { Rectangle().padding(-60).overlay { shape.fill(Color.black).blendMode(.destinationOut) }.compositingGroup() }
-                    }
-                    GlassBackground(radius: radius, strong: strong)
+                if strong {
+                    shape.fill(Theme.solid2).shadow(color: .black.opacity(0.22), radius: 16, y: 12)
+                } else {
+                    shape.fill(Theme.solid)
                 }
             }
-            .overlay { if !GlassBackground.native { shape.strokeBorder(Theme.sep, lineWidth: 0.5).allowsHitTesting(false) } }
+            .overlay { shape.strokeBorder(Theme.sep, lineWidth: 0.5).allowsHitTesting(false) }
     }
 }
 
 extension View {
-    /// Fond de verre arrondi (panneau, capsules flottantes, feuille).
+    /// Surface mate arrondie (panneau, capsules, feuille) ; `strong` : surface flottante, avec son ombre.
+    /// Le nom « glass » reste celui des appels, d'avant le passage au mat.
     func glass(radius: CGFloat, strong: Bool = false) -> some View { modifier(GlassModifier(radius: radius, strong: strong)) }
 }
 
