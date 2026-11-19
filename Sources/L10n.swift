@@ -11,8 +11,8 @@ enum L {
         return systemLang
     }
     static var systemLang: String {
-        let code = String((Locale.preferredLanguages.first ?? "en").prefix(2))
-        return codes.contains(code) ? code : "en"
+        // Première langue préférée du Mac qui fait partie des quatre (« de, fr » donne le français), sinon l'anglais.
+        Locale.preferredLanguages.lazy.map { String($0.prefix(2)) }.first(where: { codes.contains($0) }) ?? "en"
     }
     static var locale: Locale { Locale(identifier: lang) }
     static func name(of code: String) -> String {
