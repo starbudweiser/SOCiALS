@@ -56,6 +56,7 @@ enum Catalog {
         ServiceDef(key: "tm", name: "Teams", url: "https://teams.microsoft.com", cat: .work, colors: ["#6264a7"], glyph: "T", hosts: ["microsoft.com", "office.com", "live.com", "microsoftonline.com", "skype.com"]),
         ServiceDef(key: "gl", name: "Gmail", url: "https://mail.google.com", cat: .work, colors: ["#ea4335"], glyph: "G", hosts: ["google.com", "gstatic.com"]),
         ServiceDef(key: "ol", name: "Outlook", url: "https://outlook.office.com/mail", cat: .work, colors: ["#0f6cbd"], glyph: "O", hosts: ["office.com", "microsoft.com", "live.com", "microsoftonline.com", "outlook.com"]),
+        ServiceDef(key: "gh", name: "GitHub", url: "https://github.com", cat: .work, colors: ["#24292f"], glyph: "G", hosts: ["github.com", "githubusercontent.com", "githubassets.com", "github.io"]),
     ]
 
     /// Site libre : l'adresse est saisie par l'utilisateur.

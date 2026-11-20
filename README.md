@@ -10,7 +10,7 @@
 
 ## Fonctions
 
-- Plus de 20 services (WhatsApp, Messenger, Telegram, Instagram, X, LinkedIn, Discord, Slack, Teams, Gmail…), n'importe quel site par son adresse, et des applications du Mac (Signal Desktop, ou toute autre) en raccourci qui les lance.
+- Plus de 20 services (WhatsApp, Messenger, Telegram, Instagram, X, LinkedIn, Discord, Slack, Teams, Gmail, GitHub…), n'importe quel site par son adresse, et des applications du Mac (Signal Desktop, ou toute autre) en raccourci qui les lance.
 - **Une session isolée par compte** (cookies et données séparés, `WKWebsiteDataStore(forIdentifier:)`) : plusieurs comptes d'un même service.
 - **Mise en veille** des services inactifs (mémoire libérée, session conservée) et mesure réelle de la mémoire de chaque service.
 - **Les gens d'abord** : la barre latérale montre des personnes plutôt que des services (qui vous attend, où, depuis quand), construites sur ce Mac à partir des notifications des pages ; un clic ouvre la conversation, « Plus tard » la fait revenir à l'heure dite, « Fait » la range. Rien ne quitte le Mac.
