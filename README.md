@@ -2,9 +2,9 @@
 
 ## About
 
-**SOCiALS** puts all your messaging apps and social networks in a single native macOS window — fast, simple, one isolated session per account.
+**SOCiALS** puts all your messaging apps and social networks in a single native macOS window, with one isolated session per account.
 
-- Authors: Starbudweiser & Claude Code (Anthropic) — MIT License, © 2026 Starbudweiser.
+- Authors: Starbudweiser & Claude Code (Anthropic). MIT License, © 2026 Starbudweiser.
 - Provided as is, without warranty. Inspired by [Franz](https://meetfranz.com), with no connection to its authors.
 - In the app: menu **SOCiALS ▸ À propos de SOCiALS** (About).
 
@@ -93,3 +93,7 @@ même si la fenêtre est cachée derrière d'autres.
 ```
 
 Publication (notarisation, release GitHub) : `./release.sh`, sur demande seulement.
+
+## Support / Soutenir
+
+SOCiALS is free. If you find it useful, you can support the project (optional): [GitHub Sponsors](https://github.com/sponsors/starbudweiser). / SOCiALS est gratuit ; s'il vous est utile, vous pouvez soutenir le projet (facultatif).

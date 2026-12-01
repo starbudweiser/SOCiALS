@@ -281,6 +281,7 @@ enum L {
         "about.version": ["Version %@ (%@)", "Version %@ (%@)", "Versión %@ (%@)", "Versione %@ (%@)"],
         "about.license": ["Licence MIT. © 2026 Starbudweiser.", "MIT License. © 2026 Starbudweiser.", "Licencia MIT. © 2026 Starbudweiser.", "Licenza MIT. © 2026 Starbudweiser."],
         "about.disclaimer": ["Fourni en l'état, sans garantie.", "Provided as is, without warranty.", "Se proporciona tal cual, sin garantía.", "Fornito così com'è, senza garanzia."],
+        "about.support": ["Soutenir le projet", "Support the project", "Apoyar el proyecto", "Sostieni il progetto"],
         "about.credit": ["Inspiré de Franz, sans lien avec ses auteurs.", "Inspired by Franz, with no connection to its authors.", "Inspirado en Franz, sin relación con sus autores.", "Ispirato a Franz, senza legami con i suoi autori."],
 
         // — pages, téléchargements, dialogues
