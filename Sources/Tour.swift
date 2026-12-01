@@ -21,8 +21,8 @@ enum TourPrefs {
 // MARK: - Le guide de l'utilisateur (PDF livré dans l'appli)
 
 enum TourGuide {
-    /// Le français quand l'appli est en français, l'anglais sinon (espagnol et italien compris).
-    static var fileName: String { L.lang == "fr" ? "SOCiALS_Guide_utilisateur_FR.pdf" : "SOCiALS_User_Guide_EN.pdf" }
+    /// Un seul guide bilingue, français et anglais en double page (modèle des PDF de mSLICE).
+    static let fileName = "SOCiALS-documentation-FR-EN.pdf"
     static var url: URL? {
         guard let u = Bundle.main.resourceURL?.appendingPathComponent("Guide/\(fileName)"), FileManager.default.fileExists(atPath: u.path) else { return nil }
         return u

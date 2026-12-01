@@ -2,12 +2,13 @@
 
 ## Guide utilisateur
 
-Guide de l'utilisateur en français et en anglais, avec les captures de l'appli (version 2.1.0).
+Guide bilingue (français à gauche, anglais à droite), A4 paysage, au modèle des PDF de mSLICE, avec les captures de l'appli en thème sombre (version 2.1).
 
-- `SOCiALS_Guide_utilisateur_FR.pdf` et `SOCiALS_User_Guide_EN.pdf` : 15 pages chacun.
-- `captures/fr`, `captures/en` : les écrans réels, pris par l'édition DEV en démonstration, en silence, thème clair.
+- `SOCiALS-documentation-FR-EN.pdf` : le guide, livré dans l'appli.
+- `captures/fr`, `captures/en` : les écrans réels, pris par l'édition DEV en démonstration, en silence, thème sombre.
+- `art` : les illustrations (FLUX 3 Klein en local).
 - `source/captures.sh` : refait les captures (après `DEV=1 ./build_app.sh`).
-- `source/gen_guide.py` : textes des deux langues et mise en page, produit les deux PDF.
+- `source/lib.py` et `source/documentation.py` : la mise en page et les textes.
 
 Pour mettre le guide à jour après un changement dans l'appli :
 
@@ -16,11 +17,11 @@ DEV=1 ./build_app.sh
 ```
 
 ```bash
-"Documentation/Guide utilisateur/source/captures.sh"
+"Documentation/Guide utilisateur/source/captures.sh" fr en
 ```
 
 ```bash
-python3 "Documentation/Guide utilisateur/source/gen_guide.py"
+cd "Documentation/Guide utilisateur/source" && python3 documentation.py
 ```
 
 ## Visite guidée

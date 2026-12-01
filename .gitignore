@@ -6,5 +6,6 @@ PASSATION_*.md
 
 # Documentation : captures et HTML intermédiaires (régénérés par les scripts), PDF d’étude hors dépôt
 Documentation/Guide utilisateur/captures/
-Documentation/Guide utilisateur/source/guide_*.html
+Documentation/Guide utilisateur/source/documentation.html
+Documentation/Guide utilisateur/source/__pycache__/
 Documentation/Études de développement/SOCiALS_Refonte_*.pdf
