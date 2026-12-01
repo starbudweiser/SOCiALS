@@ -682,7 +682,7 @@ struct ColumnHeader: View {
 
     private func doneButton(_ p: Person) -> some View {
         let done = store.person(p.id)?.state == .recent
-        return button("checkmark", L.t("people.done"), tint: done ? Color.accentColor : nil, name: "done") {
+        return button("checkmark", L.t("people.done"), tint: done ? Theme.accent : nil, name: "done") {
             FeedBubbles.shared.dismiss(); store.done(p.id)
             if passing { cols.closePassing() }
         }
@@ -974,7 +974,7 @@ struct DropArtwork: View {
 
     private func dropBox(radius: CGFloat = 12) -> some View {
         RoundedRectangle(cornerRadius: radius, style: .continuous).fill(acc12())
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [6, 4])))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Theme.accent, style: StrokeStyle(lineWidth: 2, dash: [6, 4])))
     }
 
     var body: some View { content.ignoresSafeArea() }
@@ -1013,7 +1013,7 @@ struct DropArtwork: View {
             if hot {
                 dropBox()
                 VStack(spacing: 0) {
-                    Image(systemName: "rectangle.split.3x1").font(.system(size: 30, weight: .light)).foregroundStyle(Color.accentColor)
+                    Image(systemName: "rectangle.split.3x1").font(.system(size: 30, weight: .light)).foregroundStyle(Theme.accent)
                     Text(L.t("cols.side")).font(.system(size: 17, weight: .bold)).tracking(-0.17).padding(.top, 12)
                     if let d = state.dropped, let s = state.shown {
                         Text(L.t(right ? "cols.opens.right" : "cols.opens.left", d.displayName, s.displayName)).font(.system(size: 13)).foregroundStyle(Theme.text2).padding(.top, 4)
@@ -1142,43 +1142,16 @@ final class ColumnDropView: NSView {
     }
 }
 
-// MARK: - Les bords de la zone qui défile : fondus de 64 px et boutons › ‹
-
-/// Un fondu vers `--chat` sur le bord d'une colonne coupée, qui ne prend pas les clics.
-private final class FadeView: NSView {
-    private let left: Bool
-    private let grad = CAGradientLayer()
-    init(left: Bool) {
-        self.left = left
-        super.init(frame: .zero)
-        wantsLayer = true
-        grad.startPoint = CGPoint(x: left ? 1 : 0, y: 0.5)
-        grad.endPoint = CGPoint(x: left ? 0 : 1, y: 0.5)
-        grad.locations = [0, 0.85]
-        layer?.addSublayer(grad)
-        update()
-    }
-    required init?(coder: NSCoder) { fatalError() }
-    override func hitTest(_ p: NSPoint) -> NSView? { nil }
-    override func layout() { super.layout(); grad.frame = bounds }
-    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); update() }
-    private func update() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            let c = Theme.chatNS.usingColorSpace(.sRGB) ?? Theme.chatNS
-            grad.colors = [c.withAlphaComponent(0).cgColor, c.cgColor]
-        }
-    }
-}
+// MARK: - Les bords de la zone qui défile : boutons › ‹
 
 final class ArrowHost: NSHostingView<ScrollArrow> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
 }
 
-/// Posés au-dessus des colonnes : les fondus, et un bouton rond de verre de 36 au bord droit (« Colonnes suivantes ») et au bord gauche
+/// Posés au-dessus des colonnes : un bouton rond de verre de 36 au bord droit (« Colonnes suivantes ») et au bord gauche
 /// (« Colonnes précédentes »), centrés en hauteur.
 final class ColumnEdges: NSView {
-    private let fadeL = FadeView(left: true), fadeR = FadeView(left: false)
     private let arrowL: ArrowHost, arrowR: ArrowHost
     var onLeft: () -> Void = {}
     var onRight: () -> Void = {}
@@ -1187,10 +1160,10 @@ final class ColumnEdges: NSView {
         arrowL = ArrowHost(rootView: ScrollArrow(forward: false, action: {}))
         arrowR = ArrowHost(rootView: ScrollArrow(forward: true, action: {}))
         super.init(frame: frame)
-        for v in [fadeL, fadeR, arrowL, arrowR] { addSubview(v) }
+        for v in [arrowL, arrowR] { addSubview(v) }
         arrowL.rootView = ScrollArrow(forward: false) { [weak self] in self?.onLeft() }
         arrowR.rootView = ScrollArrow(forward: true) { [weak self] in self?.onRight() }
-        for v in [fadeL, fadeR, arrowL, arrowR] { v.isHidden = true }
+        for v in [arrowL, arrowR] { v.isHidden = true }
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -1200,17 +1173,15 @@ final class ColumnEdges: NSView {
     }
 
     func update(canLeft: Bool, canRight: Bool) {
-        fadeL.isHidden = !canLeft; arrowL.isHidden = !canLeft
-        fadeR.isHidden = !canRight; arrowR.isHidden = !canRight
+        arrowL.isHidden = !canLeft
+        arrowR.isHidden = !canRight
     }
 
     var arrowFrames: (left: NSRect, right: NSRect) { (arrowL.frame, arrowR.frame) }
 
     override func layout() {
         super.layout()
-        let h = bounds.height, w: CGFloat = 64, d = M.barItem
-        fadeL.frame = NSRect(x: 0, y: 0, width: w, height: h)
-        fadeR.frame = NSRect(x: bounds.width - w, y: 0, width: w, height: h)
+        let h = bounds.height, d = M.barItem
         arrowL.frame = NSRect(x: 6, y: (h - d) / 2, width: d, height: d)
         arrowR.frame = NSRect(x: bounds.width - 6 - d, y: (h - d) / 2, width: d, height: d)
     }
@@ -1242,7 +1213,7 @@ struct PresentationCapsule: View {
     private func segment(columns: Bool, help: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         let on = cols.on == columns
         return PresentationGlyph(columns: columns)
-            .foregroundStyle(on ? Color.primary : Theme.text2)
+            .foregroundStyle(on ? Theme.text : Theme.text2)
             .frame(width: 36, height: 30)
             .background(Capsule().fill(on ? Theme.fill2 : .clear))
             .opacity(enabled ? 1 : 0.4)
@@ -1316,7 +1287,7 @@ struct AddColumnButton: View {
         let full = cols.isFull || cols.addable.isEmpty
         let help = cols.isFull ? L.t("cols.max.\(cols.maxColumns)") : L.t("cols.add")
         Image(systemName: "plus").font(.system(size: 14, weight: .bold))
-            .foregroundStyle(full ? Theme.text3 : Color.accentColor)
+            .foregroundStyle(full ? Theme.text3 : Theme.accent)
             .opacity(full ? 0.6 : 1)
             .frame(width: M.barItem, height: M.barItem).contentShape(Circle())
             .background(AnchorView(box: box, name: "plus"))

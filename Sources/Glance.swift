@@ -605,7 +605,7 @@ private struct DNDButton: View {
     @ObservedObject private var model = AppModel.shared
     var body: some View {
         Button { model.dnd.toggle() } label: {
-            Image(systemName: model.dnd ? "moon.fill" : "moon").font(.system(size: 14)).foregroundStyle(model.dnd ? Color.accentColor : Theme.text2)
+            Image(systemName: model.dnd ? "moon.fill" : "moon").font(.system(size: 14)).foregroundStyle(model.dnd ? Theme.accent : Theme.text2)
                 .frame(width: 34, height: 34).background(Circle().fill(Theme.fill)).contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -713,7 +713,7 @@ private struct GlanceColumn: View {
                 }
                 .font(.system(size: 12)).foregroundStyle(Theme.text2).multilineTextAlignment(.center).padding(.top, 3)
                 if next.people > 0 {
-                    Text(L.t("calm.seenow")).font(.system(size: 12)).foregroundStyle(Color.accentColor).padding(.top, 6)
+                    Text(L.t("calm.seenow")).font(.system(size: 12)).foregroundStyle(Theme.accent).padding(.top, 6)
                         .contentShape(Rectangle()).onTapGesture { store.deliverNow() }
                         .accessibilityAddTraits(.isButton)
                 }
@@ -780,7 +780,7 @@ private struct GlanceRight: View {
                 Image(systemName: symbol).font(.system(size: 12))
                 Text(title).font(.system(size: 12, weight: .medium)).lineLimit(1)
             }
-            .foregroundStyle(Color.primary)
+            .foregroundStyle(Theme.text)
             .padding(.horizontal, 10).frame(height: 26)
             .fixedSize()
             .background(Capsule().fill(pressed ? Theme.fill2 : Theme.fill))
@@ -857,10 +857,10 @@ struct ShortcutField: View {
     var body: some View {
         HStack(spacing: 4) {
             if recording {
-                Text(L.t("set.glance.type")).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.accentColor)
+                Text(L.t("set.glance.type")).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.accent)
                     .padding(.horizontal, 10).frame(height: 24)
                     .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.fill2))
-                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Theme.accent, lineWidth: 1))
             } else if let c = Chord.parse(stored) {
                 ForEach(Array(c.symbols.enumerated()), id: \.offset) { _, s in chip(s) }
             } else {

@@ -28,14 +28,14 @@ enum Catalog {
     static let all: [ServiceDef] = [
         // messageries
         ServiceDef(key: "wa", name: "WhatsApp", url: "https://web.whatsapp.com", cat: .messaging, colors: ["#25d366"], glyph: "W", hosts: ["whatsapp.com", "whatsapp.net"]),
-        ServiceDef(key: "ms", name: "Messenger", url: "https://www.messenger.com", cat: .messaging, colors: ["#0a7cff", "#a033ff", "#ff5c87"], glyph: "M", hosts: ["messenger.com", "facebook.com", "fbcdn.net"]),
+        ServiceDef(key: "ms", name: "Messenger", url: "https://www.messenger.com", cat: .messaging, colors: ["#0a7cff"], glyph: "M", hosts: ["messenger.com", "facebook.com", "fbcdn.net"]),
         ServiceDef(key: "tg", name: "Telegram", url: "https://web.telegram.org/a/", cat: .messaging, colors: ["#2aabee"], glyph: "T", hosts: ["telegram.org", "t.me"]),
         ServiceDef(key: "gm", name: "Google Messages", url: "https://messages.google.com/web", cat: .messaging, colors: ["#1a73e8"], glyph: "G", hosts: ["google.com"]),
         ServiceDef(key: "sk", name: "Skype", url: "https://web.skype.com", cat: .messaging, colors: ["#00aff0"], glyph: "S", hosts: ["skype.com", "live.com", "microsoft.com"]),
         // Signal n'a pas de version web : raccourci vers Signal Desktop.
         ServiceDef(key: "sg", name: "Signal", url: "", cat: .messaging, colors: ["#3a76f0"], glyph: "S", isApp: true, bundleID: "org.whispersystems.signal-desktop"),
         // réseaux
-        ServiceDef(key: "ig", name: "Instagram", url: "https://www.instagram.com", cat: .social, colors: ["#fdc468", "#fa7e1e", "#d62976", "#962fbf", "#4f5bd5"], glyph: "I", hosts: ["instagram.com", "facebook.com", "cdninstagram.com", "fbcdn.net"]),
+        ServiceDef(key: "ig", name: "Instagram", url: "https://www.instagram.com", cat: .social, colors: ["#d62976"], glyph: "I", hosts: ["instagram.com", "facebook.com", "cdninstagram.com", "fbcdn.net"]),
         ServiceDef(key: "fb", name: "Facebook", url: "https://www.facebook.com", cat: .social, colors: ["#1877f2"], glyph: "f", hosts: ["facebook.com", "fbcdn.net", "messenger.com"]),
         ServiceDef(key: "x", name: "X", url: "https://x.com", cat: .social, colors: ["#111111"], glyph: "X", hosts: ["x.com", "twitter.com", "twimg.com"]),
         ServiceDef(key: "li", name: "LinkedIn", url: "https://www.linkedin.com", cat: .social, colors: ["#0a66c2"], glyph: "in", hosts: ["linkedin.com", "licdn.com"]),

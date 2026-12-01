@@ -88,8 +88,8 @@ struct AddSheet: View {
                 Text(title(d)).font(.system(size: 12)).lineLimit(1)
             }
             .frame(maxWidth: .infinity).frame(height: 92)
-            .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(on ? Color.accentColor.opacity(0.2) : Theme.fill))
-            .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(Color.accentColor, lineWidth: on ? 2 : 0))
+            .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(on ? Theme.accent.opacity(0.2) : Theme.fill))
+            .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(Theme.accent, lineWidth: on ? 2 : 0))
             .overlay(alignment: .topTrailing) {
                 if d.isApp && d.key != "app" { Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.text2).padding(8) }
             }

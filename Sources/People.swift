@@ -77,9 +77,9 @@ enum PeopleFormat {
     }
 
     /// Les huit dégradés des maquettes (`g1` à `g8` de socials.css), du haut-gauche au bas-droit.
-    static let tones: [(String, String)] = [
-        ("#ff9a8b", "#ff5e8a"), ("#6ad7ff", "#3d7bff"), ("#ffcf6b", "#ff8a3d"), ("#b39bff", "#6b4fe0"),
-        ("#7be3a8", "#22a86b"), ("#f9b5e5", "#a678f0"), ("#b8c3d6", "#6f7f99"), ("#ffd36e", "#f0566a"),
+    static let tones: [String] = [
+        "#ff5e8a", "#3d7bff", "#ff8a3d", "#6b4fe0",
+        "#22a86b", "#a678f0", "#6f7f99", "#f0566a",
     ]
     /// Choisi par empreinte du nom, donc stable d'un lancement à l'autre.
     static func tone(for name: String) -> Int {
@@ -1094,7 +1094,7 @@ struct PersonAvatar: View {
             if let img {
                 Image(nsImage: img).resizable().interpolation(.high).scaledToFill()
             } else {
-                LinearGradient(colors: [Color(hex: tone.0), Color(hex: tone.1)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                Color(hex: tone)
                 Text(PeopleFormat.initials(person.displayName)).font(.system(size: (size * 0.36).rounded(), weight: .semibold)).foregroundStyle(.white)
             }
         }

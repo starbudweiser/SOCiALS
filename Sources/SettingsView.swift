@@ -25,7 +25,7 @@ final class SettingsNav: ObservableObject {
 
 // fond de la fenêtre : `--chat` des maquettes ; groupes : `--fill` posé dessus
 private let settingsBG = Theme.chat
-private let cardBG = Theme.fill
+private let cardBG = Theme.card
 
 private struct SGroup<Content: View>: View {
     var title: String?
@@ -87,7 +87,7 @@ struct SettingsView: View {
                             Image(systemName: t.symbol).font(.system(size: 17)).frame(height: 20)
                             Text(L.t(t.titleKey)).font(.system(size: 11)).lineLimit(1)
                         }
-                        .foregroundStyle(tab == t.rawValue ? Color.primary : Theme.text2)
+                        .foregroundStyle(tab == t.rawValue ? Theme.text : Theme.text2)
                         .frame(width: 80, height: 52)
                         .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(tab == t.rawValue ? Theme.fill2 : .clear))
                         .contentShape(Rectangle())
@@ -280,7 +280,7 @@ private struct PeopleTab: View {
                 SGroup(title: L.t("set.people.privacy")) {
                     SRow {
                         Text(hiddenCount == 0 ? L.t("set.people.hidden.0") : hiddenCount == 1 ? L.t("set.people.hidden.1") : L.t("set.people.hidden.n", hiddenCount))
-                            .font(.system(size: 13)).foregroundStyle(hiddenCount == 0 ? Theme.text2 : Color.primary)
+                            .font(.system(size: 13)).foregroundStyle(hiddenCount == 0 ? Theme.text2 : Theme.text)
                         Spacer(minLength: 8)
                         Button(L.t("set.people.manage")) { showHidden = true }
                             .buttonStyle(CapsuleButtonStyle(height: 26, hPad: 12)).font(.system(size: 12.5))
@@ -407,7 +407,7 @@ private struct BalanceTab: View {
                             let on = off.contains(i)
                             Text(FeedClock.initials[i]).font(.system(size: 11, weight: .semibold)).foregroundStyle(on ? Color.white : Theme.text2)
                                 .frame(width: 24, height: 24)
-                                .background(Circle().fill(on ? Color.accentColor : Theme.fill))
+                                .background(Circle().fill(on ? Theme.accent : Theme.fill))
                                 .contentShape(Circle())
                                 .onTapGesture { var o = off; if on { o.remove(i) } else { o.insert(i) }; FeedPrefs.offDays = o; feed.prefsChanged() }
                                 .accessibilityLabel(FeedClock.initials[i])
@@ -437,12 +437,12 @@ private struct BalanceTab: View {
                             ZStack(alignment: .bottom) {
                                 Color.clear
                                 RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                    .fill(v == 0 ? Theme.fill2 : Color.accentColor)
+                                    .fill(v == 0 ? Theme.fill2 : Theme.accent)
                                     .opacity(v > 0 && !isToday ? 0.55 : 1)
                                     .frame(height: max(0.04, Double(v) / Double(peak)) * 56)
                             }
                             .frame(height: 56)
-                            Text(FeedClock.initials[i]).font(.system(size: 10.5, weight: isToday ? .semibold : .regular)).foregroundStyle(isToday ? Color.primary : Theme.text3)
+                            Text(FeedClock.initials[i]).font(.system(size: 10.5, weight: isToday ? .semibold : .regular)).foregroundStyle(isToday ? Theme.text : Theme.text3)
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -506,7 +506,7 @@ private struct ServicesTab: View {
         let current = cols.on && cols.matchingLayout?.id == l.id
         let hover = hoverLayout == l.id
         return SRow {
-            Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.accentColor).frame(width: 14).opacity(current ? 1 : 0)
+            Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.accent).frame(width: 14).opacity(current ? 1 : 0)
             if renaming == l.id {
                 TextField(L.t("cols.layout.name"), text: $newName)
                     .textFieldStyle(.plain).font(.system(size: 13))
@@ -680,13 +680,13 @@ private struct PerfTab: View {
         SRow {
             ServiceTile(account: a, icon: model.sessions[a.id]?.icon, size: 20).opacity(value == nil ? 0.5 : 1)
             (Text(a.displayName) + Text(a.label.isEmpty ? "" : " · \(a.label)").foregroundColor(Theme.text2))
-                .font(.system(size: 13)).lineLimit(1).foregroundStyle(value == nil ? Theme.text2 : Color.primary)
+                .font(.system(size: 13)).lineLimit(1).foregroundStyle(value == nil ? Theme.text2 : Theme.text)
             Spacer(minLength: 8)
             if let value {
                 let scale = Double(max(200 * 1_048_576, mem.values.max() ?? 1))
                 ZStack(alignment: .leading) {
                     Capsule().fill(Theme.fill2)
-                    GeometryReader { g in Capsule().fill(Color.accentColor).frame(width: g.size.width * min(1, Double(value) / scale)) }
+                    GeometryReader { g in Capsule().fill(Theme.accent).frame(width: g.size.width * min(1, Double(value) / scale)) }
                 }
                 .frame(width: 130, height: 6)
                 Text(L.t("perf.mb", mb(value))).font(.system(size: 12.5).monospacedDigit()).foregroundStyle(Theme.text2).frame(width: 62, alignment: .trailing)
@@ -869,7 +869,7 @@ private struct CalmTab: View {
                                     Image(systemName: "plus").font(.system(size: 11, weight: .bold))
                                     Text(L.t("calm.add")).font(.system(size: 12.5, weight: .medium))
                                 }
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(Theme.accent)
                                 .padding(.horizontal, 10).frame(height: 28)
                                 .contentShape(Capsule())
                                 .onTapGesture { center.addMoment() }
@@ -918,7 +918,7 @@ private struct CalmTab: View {
                     }
                     VStack(spacing: 6) {
                         Circle().fill(Theme.fill).frame(width: 44, height: 44)
-                            .overlay { Image(systemName: "plus").font(.system(size: 16, weight: .semibold)).foregroundStyle(Color.accentColor) }
+                            .overlay { Image(systemName: "plus").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.accent) }
                         Text(L.t("calm.add")).font(.system(size: 11.5)).foregroundStyle(Theme.text2)
                     }
                     .frame(width: 74)
@@ -959,7 +959,7 @@ private struct CalmTab: View {
                         Text(L.t("calm.addexception")).font(.system(size: 13))
                         Spacer(minLength: 0)
                     }
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(Theme.accent)
                     .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 42)
                     .contentShape(Rectangle())
                 }
@@ -1017,7 +1017,7 @@ private struct WorkHoursSheet: View {
                         ForEach(0..<7, id: \.self) { i in
                             let on = days.contains(i)
                             Text(FeedClock.initials[i]).font(.system(size: 11, weight: .semibold)).foregroundStyle(on ? Color.white : Theme.text2)
-                                .frame(width: 24, height: 24).background(Circle().fill(on ? Color.accentColor : Theme.fill)).contentShape(Circle())
+                                .frame(width: 24, height: 24).background(Circle().fill(on ? Theme.accent : Theme.fill)).contentShape(Circle())
                                 .onTapGesture { if on { days.remove(i) } else { days.insert(i) } }
                                 .accessibilityLabel(FeedClock.initials[i]).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
                         }

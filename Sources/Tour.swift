@@ -729,7 +729,7 @@ struct TourOverlay: View {
         var radius: CGFloat = 0
         if case .spot(let r, let rad) = tour.target { hole = r.insetBy(dx: -4, dy: -4); radius = rad }
         let dark = scheme == .dark
-        let accent = Color.accentColor
+        let accent = Theme.accent
         return ZStack(alignment: .topLeading) {
             TourVeilShape(hole: hole, radius: radius)
                 .fill(Color.black.opacity(dark ? 0.55 : 0.32), style: FillStyle(eoFill: true))
@@ -860,7 +860,7 @@ struct TourBubbleContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(L.t("tour.of", step, TourCenter.steps)).font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.accentColor)
+            Text(L.t("tour.of", step, TourCenter.steps)).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.accent)
             Text(TourText.title(step)).font(.system(size: 15, weight: .bold)).tracking(-0.15)
             Text(TourText.text(step)).font(.system(size: 12.5)).foregroundStyle(Theme.text2).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
             TourFooter(tour: tour, step: step).padding(.top, 8)
@@ -878,7 +878,7 @@ struct TourDots: View {
     var body: some View {
         HStack(spacing: gap) {
             ForEach(1 ... TourCenter.steps, id: \.self) { k in
-                Capsule().fill(k == current ? Color.accentColor : k < current ? Theme.text3.opacity(0.55) : Theme.fill2)
+                Capsule().fill(k == current ? Theme.accent : k < current ? Theme.text3.opacity(0.55) : Theme.fill2)
                     .frame(width: k == current ? wide : 6, height: 6)
             }
         }
@@ -920,11 +920,11 @@ private struct TourCardChrome<Content: View>: View {
     }
 }
 
-/// L'icône de l'appli de l'accueil : 64, rayon 15, dégradé indigo et la bulle blanche.
+/// L'icône de l'appli de l'accueil : 64, rayon 15, aplat indigo et la bulle blanche.
 private struct TourAppIcon: View {
     var body: some View {
         RoundedRectangle(cornerRadius: 15, style: .continuous)
-            .fill(LinearGradient(colors: [Color(hex: "#9a86ff"), Color(hex: "#4a38d4")], startPoint: .topLeading, endPoint: .bottomTrailing))
+            .fill(Color(hex: "#5b4be0"))
             .frame(width: 64, height: 64)
             .shadow(color: Color(hex: "#4a38d4").opacity(0.35), radius: 10, y: 8)
             .overlay { TourBubbleGlyph().fill(Color.white).frame(width: 34, height: 34) }
@@ -966,7 +966,7 @@ struct TourWelcomeCard: View {
                             ForEach(0 ..< 2, id: \.self) { col in
                                 let c = TourText.chapters[row * 2 + col]
                                 HStack(spacing: 8) {
-                                    Image(systemName: c.0).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.accentColor).frame(width: 15)
+                                    Image(systemName: c.0).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.accent).frame(width: 15)
                                     Text(L.t(c.1)).font(.system(size: 12.5))
                                 }
                             }
@@ -993,8 +993,8 @@ struct TourEndCard: View {
     var body: some View {
         TourCardChrome(width: 420) {
             VStack(spacing: 0) {
-                Circle().fill(Color.accentColor.opacity(0.14)).frame(width: 56, height: 56)
-                    .overlay { Image(systemName: "checkmark").font(.system(size: 24, weight: .semibold)).foregroundStyle(Color.accentColor) }
+                Circle().fill(Theme.accent.opacity(0.14)).frame(width: 56, height: 56)
+                    .overlay { Image(systemName: "checkmark").font(.system(size: 24, weight: .semibold)).foregroundStyle(Theme.accent) }
                 Text(L.t("tour.end.title")).font(.system(size: 20, weight: .bold)).tracking(-0.4).padding(.top, 14)
                 Text(L.t("tour.end.text")).font(.system(size: 13)).foregroundStyle(Theme.text2).lineSpacing(3)
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 330).padding(.top, 6)
@@ -1026,7 +1026,7 @@ struct TourStepCard: View {
     var body: some View {
         TourCardChrome(width: 440) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(L.t("tour.of", step, TourCenter.steps)).font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.accentColor)
+                Text(L.t("tour.of", step, TourCenter.steps)).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.accent)
                 Text(TourText.title(step)).font(.system(size: 18, weight: .bold)).tracking(-0.2)
                 Text(TourText.text(step)).font(.system(size: 13)).foregroundStyle(Theme.text2).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
                 if let a = action {

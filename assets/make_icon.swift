@@ -1,4 +1,4 @@
-// Dessine l'icône de SOCiALS (1024 × 1024) : carré arrondi à dégradé diagonal indigo, bulle blanche à trois points colorés.
+// Dessine l'icône de SOCiALS (1024 × 1024) : carré arrondi en aplat indigo, bulle blanche à trois points colorés.
 // Usage : swift make_icon.swift sortie.png   (assets/make_icon.sh en tire SOCiALS.icns)
 import AppKit
 
@@ -15,23 +15,8 @@ let body = CGRect(x: 96, y: 96, width: 832, height: 832)
 let radius = body.width * 0.2237
 let bodyPath = CGPath(roundedRect: body, cornerWidth: radius, cornerHeight: radius, transform: nil)
 
-// ombre douce sous le carré
-ctx.saveGState()
-ctx.setShadow(offset: CGSize(width: 0, height: -14), blur: 26, color: NSColor.black.withAlphaComponent(0.32).cgColor)
-ctx.addPath(bodyPath); ctx.setFillColor(NSColor(srgbRed: 0x4a / 255, green: 0x38 / 255, blue: 0xd4 / 255, alpha: 1).cgColor); ctx.fillPath()
-ctx.restoreGState()
-
-// dégradé diagonal
-ctx.saveGState()
-ctx.addPath(bodyPath); ctx.clip()
-let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [
-    NSColor(srgbRed: 0x9a / 255, green: 0x86 / 255, blue: 1, alpha: 1).cgColor,
-    NSColor(srgbRed: 0x4a / 255, green: 0x38 / 255, blue: 0xd4 / 255, alpha: 1).cgColor] as CFArray, locations: [0, 1])!
-ctx.drawLinearGradient(g, start: CGPoint(x: body.minX, y: body.minY), end: CGPoint(x: body.maxX, y: body.maxY), options: [])
-// reflet léger en haut
-let hl = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [NSColor.white.withAlphaComponent(0.16).cgColor, NSColor.white.withAlphaComponent(0).cgColor] as CFArray, locations: [0, 1])!
-ctx.drawLinearGradient(hl, start: CGPoint(x: body.midX, y: body.minY), end: CGPoint(x: body.midX, y: body.midY), options: [])
-ctx.restoreGState()
+// carré en aplat, sans ombre ni reflet (règle Socle)
+ctx.addPath(bodyPath); ctx.setFillColor(NSColor(srgbRed: 0x5b / 255, green: 0x4b / 255, blue: 0xe0 / 255, alpha: 1).cgColor); ctx.fillPath()
 
 // bulle (repère 64 × 64 de la maquette, posée comme dans l'icône HTML)
 let k = body.width / 64
@@ -48,9 +33,7 @@ p.addArc(tangent1End: CGPoint(x: 8, y: 46), tangent2End: CGPoint(x: 8, y: 31), r
 p.addLine(to: CGPoint(x: 8, y: 23))
 p.addArc(tangent1End: CGPoint(x: 8, y: 8), tangent2End: CGPoint(x: 23, y: 8), radius: 15)
 p.closeSubpath()
-ctx.setShadow(offset: CGSize(width: 0, height: -2.4), blur: 5, color: NSColor.black.withAlphaComponent(0.22).cgColor)
 ctx.addPath(p); ctx.setFillColor(NSColor.white.cgColor); ctx.fillPath()
-ctx.setShadow(offset: .zero, blur: 0, color: nil)
 for (x, c) in [(22.0, "#25d366"), (32.0, "#2aabee"), (42.0, "#ff5c87")] {
     let v = UInt32(c.dropFirst(), radix: 16)!
     ctx.setFillColor(NSColor(srgbRed: CGFloat((v >> 16) & 255) / 255, green: CGFloat((v >> 8) & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1).cgColor)

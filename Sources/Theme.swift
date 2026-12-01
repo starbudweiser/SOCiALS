@@ -30,22 +30,28 @@ enum Theme {
         Color(nsColor: NSColor(name: nil) { a in a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light })
     }
     /// Remplissage des capsules et du survol.
-    static let fill = dyn(dark: NSColor(white: 1, alpha: 0.08), light: NSColor(white: 0, alpha: 0.05))
+    static let fill = dyn(dark: NSColor(white: 1, alpha: 0.08), light: NSColor(srgbRed: 0xe1 / 255, green: 0xd6 / 255, blue: 0xbd / 255, alpha: 1))
     /// Remplissage appuyé : ligne sélectionnée, onglet actif.
-    static let fill2 = dyn(dark: NSColor(white: 1, alpha: 0.15), light: NSColor(white: 0, alpha: 0.09))
+    static let fill2 = dyn(dark: NSColor(white: 1, alpha: 0.15), light: NSColor(srgbRed: 0xdb / 255, green: 0xcd / 255, blue: 0xae / 255, alpha: 1))
     /// Remplissage aplati sur le fond de la fenêtre (`--fill-solid` des maquettes du calme) : l'anneau des pastilles de la frise.
-    static let fillSolid = dyn(dark: NSColor(srgbRed: 0x23 / 255, green: 0x23 / 255, blue: 0x27 / 255, alpha: 1), light: NSColor(srgbRed: 0xeb / 255, green: 0xeb / 255, blue: 0xef / 255, alpha: 1))
-    static let sep = Color(nsColor: .separatorColor)
-    static let text2 = Color(nsColor: .secondaryLabelColor)
-    static let text3 = Color(nsColor: .tertiaryLabelColor)
+    static let fillSolid = dyn(dark: NSColor(srgbRed: 0x23 / 255, green: 0x23 / 255, blue: 0x27 / 255, alpha: 1), light: NSColor(srgbRed: 0xe1 / 255, green: 0xd6 / 255, blue: 0xbd / 255, alpha: 1))
+    // Clair sable (Socle) : le sombre garde les couleurs du système.
+    /// Cartes de groupe : voile clair en sombre, surface sable en clair.
+    static let card = dyn(dark: NSColor(white: 1, alpha: 0.08), light: NSColor(srgbRed: 0xf7 / 255, green: 0xf1 / 255, blue: 0xe3 / 255, alpha: 1))
+    static let accent = Color(nsColor: NSColor(name: nil) { a in
+        a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .controlAccentColor : NSColor(srgbRed: 0x03 / 255, green: 0x69 / 255, blue: 0xa1 / 255, alpha: 1) })
+    static let sep = dyn(dark: .separatorColor, light: NSColor(srgbRed: 0xd6 / 255, green: 0xc9 / 255, blue: 0xab / 255, alpha: 1))
+    static let text = dyn(dark: .labelColor, light: NSColor(srgbRed: 0x2b / 255, green: 0x26 / 255, blue: 0x19 / 255, alpha: 1))
+    static let text2 = dyn(dark: .secondaryLabelColor, light: NSColor(srgbRed: 0x5c / 255, green: 0x53 / 255, blue: 0x3d / 255, alpha: 1))
+    static let text3 = dyn(dark: .tertiaryLabelColor, light: NSColor(srgbRed: 0x6e / 255, green: 0x64 / 255, blue: 0x4d / 255, alpha: 1))
     static let red = Color(nsColor: .systemRed)
-    static let green = Color(nsColor: .systemGreen)
+    static let green = dyn(dark: .systemGreen, light: NSColor(srgbRed: 0x27 / 255, green: 0x60 / 255, blue: 0x38 / 255, alpha: 1))
     /// Fonds de la maquette : fenêtre (`--chat`), carte de contenu (`--win`), anneau des pastilles (`--ring`), état « hors connexion » (`--orange`).
-    static let chatNS = NSColor(name: nil) { a in a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(srgbRed: 0x13 / 255, green: 0x13 / 255, blue: 0x16 / 255, alpha: 1) : NSColor(srgbRed: 0xf5 / 255, green: 0xf5 / 255, blue: 0xf7 / 255, alpha: 1) }
+    static let chatNS = NSColor(name: nil) { a in a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(srgbRed: 0x13 / 255, green: 0x13 / 255, blue: 0x16 / 255, alpha: 1) : NSColor(srgbRed: 0xec / 255, green: 0xe3 / 255, blue: 0xd0 / 255, alpha: 1) }
     static let chat = Color(nsColor: chatNS)
-    static let winNS = NSColor(name: nil) { a in a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(srgbRed: 0x1c / 255, green: 0x1c / 255, blue: 0x1f / 255, alpha: 1) : .white }
+    static let winNS = NSColor(name: nil) { a in a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(srgbRed: 0x1c / 255, green: 0x1c / 255, blue: 0x1f / 255, alpha: 1) : NSColor(srgbRed: 0xf7 / 255, green: 0xf1 / 255, blue: 0xe3 / 255, alpha: 1) }
     static let win = Color(nsColor: winNS)
-    static let ring = dyn(dark: NSColor(srgbRed: 0x2b / 255, green: 0x2b / 255, blue: 0x31 / 255, alpha: 1), light: NSColor(srgbRed: 0xee / 255, green: 0xee / 255, blue: 0xf2 / 255, alpha: 1))
+    static let ring = dyn(dark: NSColor(srgbRed: 0x2b / 255, green: 0x2b / 255, blue: 0x31 / 255, alpha: 1), light: NSColor(srgbRed: 0xe3 / 255, green: 0xd9 / 255, blue: 0xc1 / 255, alpha: 1))
     static let orange = dyn(dark: NSColor(srgbRed: 1, green: 0x9f / 255, blue: 0x0a / 255, alpha: 1), light: NSColor(srgbRed: 0xc4 / 255, green: 0x6a / 255, blue: 0, alpha: 1))
     /// Voile de la feuille d'ajout (`--scrim`).
     static let scrimNS = NSColor(name: nil) { a in NSColor.black.withAlphaComponent(a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? 0.34 : 0.22) }
@@ -98,8 +104,8 @@ struct VisualEffect: NSViewRepresentable {
 /// les capsules d'outils ; surface flottante (`--solid2`) pour ce qui passe au-dessus du contenu (feuille, « Aller à… »,
 /// Coup d'œil, bulles), seule à porter une ombre. Maquettes M2 à M4 de la page « 9 · Matière ».
 extension Theme {
-    static let solid = dyn(dark: NSColor(srgbRed: 0x23 / 255, green: 0x23 / 255, blue: 0x27 / 255, alpha: 1), light: .white)
-    static let solid2 = dyn(dark: NSColor(srgbRed: 0x2c / 255, green: 0x2c / 255, blue: 0x31 / 255, alpha: 1), light: .white)
+    static let solid = dyn(dark: NSColor(srgbRed: 0x23 / 255, green: 0x23 / 255, blue: 0x27 / 255, alpha: 1), light: NSColor(srgbRed: 0xf7 / 255, green: 0xf1 / 255, blue: 0xe3 / 255, alpha: 1))
+    static let solid2 = dyn(dark: NSColor(srgbRed: 0x2c / 255, green: 0x2c / 255, blue: 0x31 / 255, alpha: 1), light: NSColor(srgbRed: 0xf7 / 255, green: 0xf1 / 255, blue: 0xe3 / 255, alpha: 1))
 }
 
 private struct GlassModifier: ViewModifier {
@@ -150,12 +156,12 @@ struct ServiceTile: View {
         self.padded = account.isApp && icon != nil
     }
 
-    /// Couleurs de la tuile en hexadécimal (une valeur, ou un dégradé du bas-gauche vers le haut-droit) : aussi utilisées par la page d'erreur.
-    static func hexColors(def: ServiceDef?, name: String) -> [String] {
-        if let d = def, d.key != "custom" { return d.colors }
+    /// Couleur de la tuile en hexadécimal (aplat) : aussi utilisée par la page d'erreur.
+    static func hexColor(def: ServiceDef?, name: String) -> String {
+        if let d = def, d.key != "custom" { return d.colors.first ?? "#8e8e93" }
         let palette = ["#6364ff", "#0ea5a4", "#e0689a", "#f59e0b", "#3b82f6", "#10b981", "#7a5af8"]
         let h = name.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xffff }
-        return [palette[h % palette.count]]
+        return palette[h % palette.count]
     }
     static func glyph(def: ServiceDef?, name: String) -> String {
         if let d = def, d.key != "custom" { return d.glyph }
@@ -163,7 +169,7 @@ struct ServiceTile: View {
     }
     /// Le même, avec un monogramme de `scale` fois la tuile.
     func glyph(_ scale: CGFloat) -> ServiceTile { var t = self; t.glyphScale = scale; return t }
-    private var colors: [Color] { Self.hexColors(def: def, name: name).map { Color(hex: $0) } }
+    private var color: Color { Color(hex: Self.hexColor(def: def, name: name)) }
     private var glyph: String { Self.glyph(def: def, name: name) }
 
     var body: some View {
@@ -171,7 +177,7 @@ struct ServiceTile: View {
             if let icon {
                 Image(nsImage: icon).resizable().interpolation(.high).scaleEffect(padded ? 1.24 : 1)
             } else {
-                Rectangle().fill(colors.count == 1 ? AnyShapeStyle(colors[0]) : AnyShapeStyle(LinearGradient(colors: colors, startPoint: .bottomLeading, endPoint: .topTrailing)))
+                Rectangle().fill(color)
                 Text(glyph)
                     .font(.system(size: size * glyphScale, weight: .bold))
                     .foregroundStyle(def?.darkGlyph == true ? Color.black.opacity(0.8) : .white)
@@ -369,7 +375,7 @@ struct CapsuleSegmented<T: Hashable>: View {
                 Text(label)
                     .font(.system(size: font, weight: .medium))
                     .lineLimit(1)
-                    .foregroundStyle(selection == value ? Color.primary : Theme.text2)
+                    .foregroundStyle(selection == value ? Theme.text : Theme.text2)
                     .padding(.horizontal, width == nil ? hPad : 0).frame(maxWidth: width == nil ? nil : .infinity).frame(height: 24 + (font > 12 ? 4 : 0))
                     .background(Capsule().fill(selection == value ? Theme.fill2 : .clear).shadow(color: .black.opacity(selection == value ? 0.12 : 0), radius: 1, y: 1))
                     .contentShape(Capsule())

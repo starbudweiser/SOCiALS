@@ -351,7 +351,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         w.minSize = NSSize(width: 900, height: 560)
         w.backgroundColor = Theme.chatNS
         w.delegate = self
-        let host = NSHostingController(rootView: RootView())
+        let host = NSHostingController(rootView: RootView().tint(Theme.accent))
         host.sizingOptions = []
         w.contentViewController = host
         w.setContentSize(size)
@@ -405,7 +405,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     func showSettings(tab: Int = 0) {
         SettingsNav.shared.tab = tab
         if settingsWindow == nil {
-            let host = NSHostingController(rootView: SettingsView())
+            let host = NSHostingController(rootView: SettingsView().tint(Theme.accent))
             host.sizingOptions = []
             let w = NSWindow(contentViewController: host)
             w.styleMask = [.titled, .closable, .fullSizeContentView]

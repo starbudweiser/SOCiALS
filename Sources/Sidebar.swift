@@ -137,7 +137,7 @@ struct ExpandedContent: View {
                 HStack(spacing: 8) {
                     Button { withAnimation(.spring(response: 0.35, dampingFraction: 1)) { model.showAdd = true } } label: {
                         HStack(spacing: 8) {
-                            Image(systemName: "plus").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.accentColor)
+                            Image(systemName: "plus").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.accent)
                             Text(L.t("side.add")).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
                             Spacer(minLength: 0)
                         }
@@ -348,8 +348,8 @@ struct PersonRow: View {
         let text = lock.previewText(person)
         if person.reminder {
             HStack(spacing: 4) {
-                Image(systemName: "clock").font(.system(size: 11)).foregroundStyle(Color.accentColor)
-                (Text(L.t("people.reminder")).foregroundColor(Color.accentColor) + Text(text.isEmpty ? "" : " · \(text)").foregroundColor(Theme.text2))
+                Image(systemName: "clock").font(.system(size: 11)).foregroundStyle(Theme.accent)
+                (Text(L.t("people.reminder")).foregroundColor(Theme.accent) + Text(text.isEmpty ? "" : " · \(text)").foregroundColor(Theme.text2))
                     .font(.system(size: 12)).lineLimit(1)
             }
         } else if locked, !veiled {
@@ -487,7 +487,7 @@ struct PeopleServicesStrip: View {
         return HStack(spacing: 9) {
             ForEach(shown) { tile($0) }
             if overflow { button("ellipsis", tint: Theme.text2, weight: .semibold, help: L.t("mb.all")) { model.switchView(.services) } }
-            button("plus", tint: Color.accentColor, weight: .bold, help: L.t("side.add")) { withAnimation(.spring(response: 0.35, dampingFraction: 1)) { model.showAdd = true } }
+            button("plus", tint: Theme.accent, weight: .bold, help: L.t("side.add")) { withAnimation(.spring(response: 0.35, dampingFraction: 1)) { model.showAdd = true } }
         }
         .frame(width: width, alignment: .leading)
     }
@@ -513,7 +513,7 @@ struct FeedCard: View {
         if model.accounts.contains(where: { $0.feed == .timed || $0.feed == .closed }) {
             let used = feed.usedToday, limit = feed.limitSeconds
             let reached = feed.limitReached
-            let bar = reached ? Theme.orange : Color.accentColor
+            let bar = reached ? Theme.orange : Theme.accent
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(L.t("feed.card.title")).font(.system(size: 13, weight: .semibold)).lineLimit(1)
@@ -561,7 +561,7 @@ struct SidebarRow: View {
                 .overlay(alignment: .bottomTrailing) { if lock.isLocked(account.id) { LockBadge(size: 12).offset(x: 3, y: 3) } }          // compte fermé : un cadenas sur la tuile
             (Text(account.displayName) + Text(account.label.isEmpty ? "" : " · \(account.label)").foregroundColor(Theme.text2))
                 .font(.system(size: 13)).lineLimit(1).truncationMode(.tail)
-                .foregroundStyle(awake ? Color.primary : Theme.text2)
+                .foregroundStyle(awake ? Theme.text : Theme.text2)
             Spacer(minLength: 4)
             if redaction.contains(.placeholder) { EmptyView() }
             else if session.unread > 0 { CountBadge(count: session.unread) }
@@ -710,7 +710,7 @@ struct RailContent: View {
                 .padding(.vertical, 6).frame(maxWidth: .infinity)
             }
             Button { withAnimation(.spring(response: 0.35, dampingFraction: 1)) { model.showAdd = true } } label: {
-                Image(systemName: "plus").font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.accentColor)
+                Image(systemName: "plus").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.accent)
                     .frame(width: 34, height: 34).background(Circle().fill(Theme.fill)).contentShape(Circle())
             }
             .buttonStyle(.plain).help(L.t("side.add")).accessibilityLabel(L.t("side.add")).padding(.top, 8).padding(.bottom, 10)
@@ -833,7 +833,7 @@ struct PeopleRail: View {
                         .help(a.displayName).accessibilityLabel(a.displayName).accessibilityAddTraits(.isButton)
                 }
                 Button { withAnimation(.spring(response: 0.35, dampingFraction: 1)) { model.showAdd = true } } label: {
-                    Image(systemName: "plus").font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.accentColor)
+                    Image(systemName: "plus").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.accent)
                         .frame(width: 34, height: 34).background(Circle().fill(Theme.fill)).contentShape(Circle())
                 }
                 .buttonStyle(.plain).help(L.t("side.add")).accessibilityLabel(L.t("side.add")).padding(.top, 4)

@@ -241,10 +241,10 @@ struct BubbleButtonStyle: ButtonStyle {
     var radius: CGFloat? = nil
     var fullWidth = false
     func makeBody(configuration: Configuration) -> some View {
-        let fill: AnyShapeStyle = prominent ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Theme.fill)
+        let fill: AnyShapeStyle = prominent ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Theme.fill)
         configuration.label
             .font(.system(size: 12.5, weight: .medium))
-            .foregroundStyle(prominent ? Color.white : Color.primary)
+            .foregroundStyle(prominent ? Color.white : Theme.text)
             .padding(.horizontal, hPad)
             .frame(maxWidth: fullWidth ? .infinity : nil)
             .frame(height: height)
@@ -289,7 +289,7 @@ private struct TipBubble: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 11) {
-                Circle().fill(Color.accentColor).frame(width: 30, height: 30)
+                Circle().fill(Theme.accent).frame(width: 30, height: 30)
                     .overlay { Image(systemName: "timer").font(.system(size: 15, weight: .medium)).foregroundStyle(.white) }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(L.t("feed.tip.title", name)).font(.system(size: 13, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
@@ -338,9 +338,9 @@ private struct ChooseBubble: View {
                     let ok = allowed(m)
                     Text(L.t("feed.min", m))
                         .font(.system(size: 12, weight: .medium)).lineLimit(1)
-                        .foregroundStyle(m == chosen && ok ? Color.white : ok ? Color.primary : Theme.text3)
+                        .foregroundStyle(m == chosen && ok ? Color.white : ok ? Theme.text : Theme.text3)
                         .frame(maxWidth: .infinity).frame(height: 28)
-                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(m == chosen && ok ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Theme.fill)))
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(m == chosen && ok ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Theme.fill)))
                         .contentShape(Rectangle())
                         .onTapGesture { if ok { chosen = m } }
                         .accessibilityLabel(L.t("feed.min", m))
@@ -378,7 +378,7 @@ private struct LimitBubble: View {
                 .buttonStyle(BubbleButtonStyle(prominent: true, height: 32, radius: 9, fullWidth: true))
                 .padding(.top, 14)
             Button { FeedCenter.shared.start(id, minutes: 5) } label: {
-                Text(L.t("feed.more5")).font(.system(size: 12)).foregroundStyle(Color.accentColor).frame(maxWidth: .infinity).contentShape(Rectangle())
+                Text(L.t("feed.more5")).font(.system(size: 12)).foregroundStyle(Theme.accent).frame(maxWidth: .infinity).contentShape(Rectangle())
             }
             .buttonStyle(.plain).padding(.top, 10)
         }
@@ -562,7 +562,7 @@ struct FeedDoneCard: View {
         let left = feed.remainingToday
         VStack(spacing: 0) {
             ZStack {
-                Circle().stroke(Color.accentColor, lineWidth: 6).frame(width: 54, height: 54)
+                Circle().stroke(Theme.accent, lineWidth: 6).frame(width: 54, height: 54)
                 Path { p in p.move(to: CGPoint(x: 24, y: 33)); p.addLine(to: CGPoint(x: 30, y: 39)); p.addLine(to: CGPoint(x: 41, y: 26)) }
                     .stroke(Color.primary, style: StrokeStyle(lineWidth: 3.2, lineCap: .round, lineJoin: .round))
                     .frame(width: 64, height: 64)

@@ -288,7 +288,7 @@ final class Presence: NSObject {
         return img
     }
 
-    /// Un avatar rond de 18 : la photo de la personne, sinon son initiale (9 pt semi-gras, blanche) sur son dégradé.
+    /// Un avatar rond de 18 : la photo de la personne, sinon son initiale (9 pt semi-gras, blanche) sur son aplat.
     private static func drawAvatar(_ p: Person, in r: CGRect, ctx: CGContext) {
         ctx.saveGState()
         ctx.addEllipse(in: r)
@@ -299,8 +299,8 @@ final class Presence: NSObject {
         } else {
             let tone = PeopleFormat.tones[p.toneIndex % PeopleFormat.tones.count]
             func c(_ hex: String) -> CGColor { NSColor(Color(hex: hex)).usingColorSpace(.sRGB)?.cgColor ?? NSColor.gray.cgColor }
-            let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [c(tone.0), c(tone.1)] as CFArray, locations: [0, 1])!
-            ctx.drawLinearGradient(g, start: CGPoint(x: r.minX, y: r.maxY), end: CGPoint(x: r.maxX, y: r.minY), options: [])
+            ctx.setFillColor(c(tone))
+            ctx.fill(r)
             let letter = NSAttributedString(string: String(PeopleFormat.initials(p.displayName).prefix(1)),
                                             attributes: [.font: NSFont.systemFont(ofSize: 9, weight: .semibold), .foregroundColor: NSColor.white])
             let sz = letter.size()
@@ -365,10 +365,8 @@ final class Presence: NSObject {
             let grid = CGRect(x: rect.midX - 32 * k, y: rect.midY - 32.5 * k, width: 64 * k, height: 64 * k)
             ctx.addPath(BubbleShape().path(in: grid).cgPath)
             ctx.clip(using: .evenOdd)
-            let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
-                               colors: [NSColor(srgbRed: 0xb3 / 255, green: 0xa5 / 255, blue: 1, alpha: 1).cgColor, NSColor(srgbRed: 0x74 / 255, green: 0x61 / 255, blue: 0xf2 / 255, alpha: 1).cgColor] as CFArray,
-                               locations: [0, 1])!
-            ctx.drawLinearGradient(g, start: CGPoint(x: grid.minX + 8 * k, y: grid.minY + 8 * k), end: CGPoint(x: grid.minX + 56 * k, y: grid.minY + 57 * k), options: [])
+            ctx.setFillColor(NSColor(srgbRed: 0x8b / 255, green: 0x7b / 255, blue: 1, alpha: 1).cgColor)
+            ctx.fill(grid)
             return true
         }
         img.isTemplate = false

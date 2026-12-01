@@ -756,8 +756,7 @@ final class ServiceSession: NSObject, ObservableObject, WKNavigationDelegate, WK
         expectingErrorPage = true
         let esc = { (s: String) in s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;") }
         let brand = { (s: String) in esc(s).replacingOccurrences(of: "SOCiALS", with: "SOC<span class=\"i\">i</span>ALS") }
-        let hex = ServiceTile.hexColors(def: account.def, name: account.displayName)
-        let bg = hex.count == 1 ? hex[0] : "linear-gradient(45deg, \(hex.joined(separator: ", ")))"
+        let bg = ServiceTile.hexColor(def: account.def, name: account.displayName)
         let glyphColor = account.def?.darkGlyph == true ? "rgba(0,0,0,.8)" : "#fff"
         let glyph = esc(ServiceTile.glyph(def: account.def, name: account.displayName))
         let wifi = offline ? """
@@ -767,7 +766,7 @@ final class ServiceSession: NSObject, ObservableObject, WKNavigationDelegate, WK
         let html = """
         <!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light dark">
         <style>
-        :root{--bg:#fff;--text:#1d1d1f;--text2:rgba(60,60,67,.70);--text3:rgba(60,60,67,.46);--accent:#007aff;--orange:#c46a00;--brand:#5b4be0}
+        :root{--bg:#f7f1e3;--text:#2b2619;--text2:#5c533d;--text3:#6e644d;--accent:#007aff;--orange:#c46a00;--brand:#5b4be0}
         @media (prefers-color-scheme: dark){:root{--bg:#1c1c1f;--text:#f5f5f7;--text2:rgba(235,235,245,.66);--text3:rgba(235,235,245,.40);--accent:#0a84ff;--orange:#ff9f0a;--brand:#8b7bff}}
         html,body{height:100%;margin:0}
         body{background:var(--bg);color:var(--text);font:13px -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;-webkit-font-smoothing:antialiased;

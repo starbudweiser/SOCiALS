@@ -51,7 +51,7 @@ struct ToolbarView: View {
         Button { model.dnd.toggle() } label: {
             Image(systemName: model.dnd ? "moon.fill" : "moon")
                 .font(.system(size: 14))
-                .foregroundStyle(model.dnd ? Color.accentColor : Theme.text2)
+                .foregroundStyle(model.dnd ? Theme.accent : Theme.text2)
                 .frame(width: M.barItem, height: M.barItem).contentShape(Circle())
         }
         .buttonStyle(.plain).glass(radius: M.barItem / 2)
@@ -192,7 +192,7 @@ struct PersonCapsule: View {
             if let acc {
                 ServiceTile(account: acc, icon: AppModel.shared.sessions[id]?.icon, size: 22).glyph(0.5)
                     .background { if shown { RoundedRectangle(cornerRadius: 22 * 0.27 + 2, style: .continuous).fill(Theme.win).padding(-2) } }
-                    .background { if shown { RoundedRectangle(cornerRadius: 22 * 0.27 + 3.5, style: .continuous).fill(Color.accentColor).padding(-3.5) } }
+                    .background { if shown { RoundedRectangle(cornerRadius: 22 * 0.27 + 3.5, style: .continuous).fill(Theme.accent).padding(-3.5) } }
             }
             if fresh { Circle().fill(Theme.red).frame(width: 8, height: 8).background(Circle().fill(Theme.ring).padding(-2)).offset(x: 2, y: -2) }
         }
@@ -261,7 +261,7 @@ struct PersonActions: View {
                 if laterOpen { FeedBubbles.shared.dismiss() } else { FeedBubbles.shared.show(.later(person.id)) }
             }
             .reportFrame(.later)
-            segment("checkmark", L.t("people.done"), tint: done ? Color.accentColor : nil) { FeedBubbles.shared.dismiss(); store.done(person.id) }
+            segment("checkmark", L.t("people.done"), tint: done ? Theme.accent : nil) { FeedBubbles.shared.dismiss(); store.done(person.id) }
         }
         .padding(3)
         .reportFrame(.actions)          // la visite guidée y découpe son projecteur
@@ -322,7 +322,7 @@ struct FeedCapsule: View {
             segment(filTitle, active: filActive, pressed: choosing, color: lastMinute && running != nil ? Theme.orange : nil, help: filTitle,
                     action: { feed.requestOpen(account.id, toggle: true) }) {
                 if filActive {
-                    ring(running.map { Double($0.remaining) / Double(max(1, $0.granted)) } ?? 0, lastMinute ? Theme.orange : Color.accentColor)
+                    ring(running.map { Double($0.remaining) / Double(max(1, $0.granted)) } ?? 0, lastMinute ? Theme.orange : Theme.accent)
                 } else {
                     Image(systemName: "timer").font(.system(size: 12))
                 }
@@ -341,7 +341,7 @@ struct ProgressLine: View {
     var body: some View {
         GeometryReader { g in
             if session.isLoading && session.progress < 1 && !session.isApp {
-                Capsule().fill(Color.accentColor)
+                Capsule().fill(Theme.accent)
                     .frame(width: max(8, g.size.width * session.progress), height: 2.5)
                     .animation(.easeOut(duration: 0.2), value: session.progress)
                     .position(x: max(8, g.size.width * session.progress) / 2, y: g.size.height - 1.25)
@@ -412,9 +412,9 @@ struct QuickSwitcher: View {
                 if let n = model.sessions[a.id]?.unread, n > 0 { CountBadge(count: n) }
             }
         }
-        .foregroundStyle(selected ? Color.white : Color.primary)
+        .foregroundStyle(selected ? Color.white : Theme.text)
         .padding(.horizontal, 10).frame(height: 40)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(selected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Color.clear)))
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(selected ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Color.clear)))
         .contentShape(Rectangle())
         .onTapGesture { pick(it) }
         .id(it.id)
@@ -570,7 +570,7 @@ struct PeopleHome: View {
 
     private func circleIcon(_ size: CGFloat, symbol: String, glyph: CGFloat) -> some View {
         Circle().fill(Theme.fill).frame(width: size, height: size)
-            .overlay { Image(systemName: symbol).font(.system(size: glyph, weight: .light)).foregroundStyle(Color.accentColor) }
+            .overlay { Image(systemName: symbol).font(.system(size: glyph, weight: .light)).foregroundStyle(Theme.accent) }
     }
 
     private var followed: [Account] { model.ordered.filter { $0.followsPeople } }
@@ -641,7 +641,7 @@ struct PeopleHome: View {
         return VStack(spacing: 0) {
             ZStack {
                 Circle().fill(Theme.green.opacity(0.06)).frame(width: 102, height: 102)
-                Circle().fill(RadialGradient(colors: [Theme.green.opacity(0.32), Theme.green.opacity(0.12)], center: UnitPoint(x: 0.5, y: 0.4), startRadius: 0, endRadius: 49))
+                Circle().fill(Theme.green.opacity(0.22))
                     .frame(width: 84, height: 84)
                 Image(systemName: "checkmark").font(.system(size: 30, weight: .bold)).foregroundStyle(Theme.green)
             }
@@ -657,7 +657,7 @@ struct PeopleHome: View {
             }
             .font(.system(size: 13.5)).foregroundStyle(Theme.text2).lineSpacing(3.5).multilineTextAlignment(.center).padding(.top, 10)
             if next.people > 0 {
-                Text(L.t("calm.seenow")).font(.system(size: 13)).foregroundStyle(Color.accentColor).padding(.top, 11.5)
+                Text(L.t("calm.seenow")).font(.system(size: 13)).foregroundStyle(Theme.accent).padding(.top, 11.5)
                     .contentShape(Rectangle()).onTapGesture { store.deliverNow() }
                     .accessibilityAddTraits(.isButton)
             }
@@ -729,7 +729,7 @@ struct EmptyState: View {
     var body: some View {
         VStack(spacing: 0) {
             RoundedRectangle(cornerRadius: 19, style: .continuous)
-                .fill(LinearGradient(colors: [Color(hex: "#9a86ff"), Color(hex: "#4a38d4")], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .fill(Color(hex: "#5b4be0"))
                 .frame(width: 84, height: 84)
                 .overlay { BubbleShape().fill(Color.white, style: FillStyle(eoFill: true)).frame(width: 52, height: 52) }
                 .shadow(color: Color(hex: "#4a38d4").opacity(0.35), radius: 15, y: 10)
@@ -1477,7 +1477,7 @@ struct CalmTodayCard: View {
             HStack(spacing: 16) {
                 legend(AnyView(Circle().fill(Theme.text3).frame(width: 6, height: 6)), L.t("calm.legend.held"))
                 legend(AnyView(Circle().fill(Theme.orange).frame(width: 9, height: 9)), L.t("calm.legend.close"))
-                legend(AnyView(Capsule().fill(Color.accentColor).frame(width: 16, height: 9)), L.t("calm.legend.digest"))
+                legend(AnyView(Capsule().fill(Theme.accent).frame(width: 16, height: 9)), L.t("calm.legend.digest"))
             }
             .frame(minHeight: 16).padding(.top, 10)
         }
@@ -1508,10 +1508,10 @@ struct CalmTimeline: View {
     private func pill(_ d: Date, next: Bool) -> some View {
         let label = PeopleFormat.hourLabel(d)
         let w = CGFloat(label.count) * 6.4 + 18
-        return Text(label).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(next ? Color.accentColor : .white)
+        return Text(label).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(next ? Theme.accent : .white)
             .padding(.horizontal, 9).frame(height: 22)
-            .background(Capsule().fill(next ? Theme.fillSolid : Color.accentColor))
-            .overlay { if next { Capsule().strokeBorder(Color.accentColor, lineWidth: 1.5) } }
+            .background(Capsule().fill(next ? Theme.fillSolid : Theme.accent))
+            .overlay { if next { Capsule().strokeBorder(Theme.accent, lineWidth: 1.5) } }
             .background(Capsule().fill(Theme.fillSolid).padding(-3))
             .position(x: min(max(x(d), w / 2 + 3), width - w / 2 - 3), y: 15)
     }
