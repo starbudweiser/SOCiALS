@@ -15,7 +15,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var curtainItem: NSMenuItem?
     private var columnsItem: NSMenuItem?
     private let args = CommandLine.arguments
-    private var lightsBag = Set<AnyCancellable>()
 
     private func arg(_ name: String) -> String? {
         guard let i = args.firstIndex(of: name), args.indices.contains(i + 1) else { return nil }
@@ -45,7 +44,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         TourCenter.shared.launchCheck()         // des comptes existent déjà : la visite guidée est marquée vue, sans rien proposer
         LockCenter.shared.start()               // inactivité, veille et verrouillage du Mac
         CurtainCenter.shared.start()            // un écran branché ou recopié tire le rideau
-        watchLights()
         Presence.shared.openMain = { [weak self] in self?.openMainWindow() }
         Presence.shared.apply()
 
@@ -342,11 +340,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if let screen = NSScreen.main { size = NSSize(width: min(size.width, screen.visibleFrame.width), height: min(size.height, screen.visibleFrame.height)) }
         let w = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         w.title = "SOCiALS"
-        w.titleVisibility = .hidden
-        w.titlebarAppearsTransparent = true
-        w.toolbar = NSToolbar(identifier: "main")      // barre vide : place les boutons de la fenêtre à la hauteur de la rangée du haut du panneau
-        w.toolbarStyle = .unified
-        w.titlebarSeparatorStyle = .none
         w.isReleasedWhenClosed = false
         w.minSize = NSSize(width: 900, height: 560)
         w.backgroundColor = Theme.chatNS
@@ -355,49 +348,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         host.sizingOptions = []
         w.contentViewController = host
         w.setContentSize(size)
-        DispatchQueue.main.async { [weak self] in self?.positionLights() }
+        WindowChrome.apply(w)
         return w
     }
 
-    // MARK: boutons de la fenêtre
-
-    /// Positions d'origine du système (x) des trois boutons, relevées tant qu'on ne les a pas déplacés.
-    private var lightsHomeX: [CGFloat] = []
-
-    /// Cale les trois boutons de la fenêtre sur la rangée du haut du panneau (centre à 31 px du haut, 30 px barre masquée), et, en icônes
-    /// seules, les resserre pour qu'ils tiennent dans les 64 px du panneau. Le système les replace à chaque mise en page : on les recale.
-    func positionLights() {
-        guard let w = mainWindow else { return }
-        let types: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
-        let buttons = types.compactMap { w.standardWindowButton($0) }
-        guard buttons.count == 3, let host = buttons[0].superview else { return }
-        let m = AppModel.shared
-        let compact = m.isRail && !m.sidebarHidden
-        if lightsHomeX.isEmpty, !compact { lightsHomeX = buttons.map { $0.frame.origin.x } }     // relevées une seule fois, avant tout déplacement
-        let centerFromTop: CGFloat = m.sidebarHidden ? 30 : 31
-        let yHost = host.convert(NSPoint(x: 0, y: w.frame.height - centerFromTop), from: nil).y
-        for (i, b) in buttons.enumerated() {
-            let x: CGFloat = compact ? 17 + CGFloat(i) * 17 : (lightsHomeX.indices.contains(i) ? lightsHomeX[i] : 20 + CGFloat(i) * 20)
-            let o = NSPoint(x: x, y: yHost - b.frame.height / 2)
-            if b.frame.origin != o { b.setFrameOrigin(o) }
-        }
-    }
-
-    private func watchLights() {
-        let m = AppModel.shared
-        m.$compact.combineLatest(m.$sidebarHidden, m.$railForced).dropFirst()
-            .sink { [weak self] _ in DispatchQueue.main.async { self?.positionLights() } }.store(in: &lightsBag)
-    }
     func windowDidBecomeKey(_ n: Notification) {
-        DispatchQueue.main.async { [weak self] in self?.positionLights() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { FeedCenter.shared.showTipIfNeeded() }      // F1 : l'astuce, une seule fois
     }
-    func windowDidEndLiveResize(_ n: Notification) { DispatchQueue.main.async { [weak self] in self?.positionLights() } }
-    func windowDidExitFullScreen(_ n: Notification) { DispatchQueue.main.async { [weak self] in self?.positionLights() } }
 
     func windowDidResize(_ n: Notification) {
         guard let w = n.object as? NSWindow, w === mainWindow, !w.isMiniaturized else { return }
-        DispatchQueue.main.async { [weak self] in self?.positionLights() }
         UserDefaults.standard.set(w.contentLayoutRect.width, forKey: "winW")
         UserDefaults.standard.set(w.contentLayoutRect.height + (w.frame.height - w.contentLayoutRect.height), forKey: "winH")
     }
@@ -410,15 +370,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             let w = NSWindow(contentViewController: host)
             w.styleMask = [.titled, .closable, .fullSizeContentView]
             w.title = L.t("menu.settings")
-            w.titleVisibility = .hidden
-            w.titlebarAppearsTransparent = true
-            w.toolbar = NSToolbar(identifier: "settings")
-            w.toolbarStyle = .unified
-            w.titlebarSeparatorStyle = .none
             w.isReleasedWhenClosed = false
             let h = host.view.fittingSize.height
-            w.setFrame(NSRect(x: 0, y: 0, width: 760, height: h > 100 ? h : 600), display: false)
+            w.setFrame(NSRect(x: 0, y: 0, width: 780, height: h > 100 ? h : 600), display: false)
             w.backgroundColor = Theme.chatNS
+            WindowChrome.apply(w)
             settingsWindow = w
             if settingsHeight > 100 { fitSettings(height: settingsHeight) }
             w.updaterCenter()
@@ -434,7 +390,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         settingsHeight = h
         guard let w = settingsWindow else { return }
         let f = w.frame
-        w.setFrame(NSRect(x: f.minX, y: f.maxY - h, width: 760, height: h), display: true)
+        w.setFrame(NSRect(x: f.minX, y: f.maxY - h, width: 780, height: h), display: true)
     }
 
     // MARK: essais sans fenêtre au premier plan

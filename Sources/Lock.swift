@@ -405,7 +405,7 @@ struct LockButton: View {
             Image(systemName: "lock.open").font(.system(size: 14)).foregroundStyle(Theme.text2)
                 .frame(width: M.barItem, height: M.barItem).contentShape(Circle())
         }
-        .buttonStyle(.plain).glass(radius: M.barItem / 2)
+        .buttonStyle(.plain).bandCapsule()
         .help(L.t("lock.btn.help")).accessibilityLabel(L.t("lock.btn.help"))
     }
 }

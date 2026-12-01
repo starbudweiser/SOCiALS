@@ -674,7 +674,7 @@ struct ColumnHeader: View {
 
     private func laterButton(_ p: Person) -> some View {
         let open: Bool = { if case .later(let i)? = bubbles.kind { return i == p.id }; return false }()
-        return button("clock", L.t("people.later"), tint: open ? Color.primary : nil, box: laterBox, name: "later") {
+        return button("clock", L.t("people.later"), tint: open ? Theme.text : nil, box: laterBox, name: "later") {
             if open { FeedBubbles.shared.dismiss(); return }
             ColumnsCenter.shared.showLater(p.id, below: laterBox.view)
         }
@@ -750,7 +750,7 @@ struct ColumnHeader: View {
         .frame(height: ColumnsCenter.headerHeight)
         .background(Theme.win)
         .background(hover || cols.demoHover == id ? Theme.fill : .clear)
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.sep).frame(height: 0.5) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.sep).frame(height: 1) }
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         .modifier(HeaderDrag(account: account, enabled: !passing))
@@ -782,10 +782,10 @@ struct ScrollArrow: View {
     let forward: Bool
     let action: () -> Void
     var body: some View {
-        Image(systemName: forward ? "chevron.right" : "chevron.left").font(.system(size: 14, weight: .semibold)).foregroundStyle(.primary)
-            .frame(width: M.barItem, height: M.barItem).contentShape(Circle())
+        Image(systemName: forward ? "chevron.right" : "chevron.left").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text)
+            .frame(width: M.arrow, height: M.arrow).contentShape(Circle())
             .onTapGesture(perform: action)
-            .glass(radius: M.barItem / 2)
+            .glass(radius: M.arrow / 2)
             .help(L.t(forward ? "cols.next" : "cols.prev")).accessibilityLabel(L.t(forward ? "cols.next" : "cols.prev")).accessibilityAddTraits(.isButton)
     }
 }
@@ -833,8 +833,8 @@ final class ColumnView: NSView {
             layer?.backgroundColor = Theme.winNS.cgColor
             // le passage porte l'anneau de `--lift` (1 px en sombre, 0,5 px en clair) ; son ombre est celle de `PassShadowView`
             let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            layer?.borderWidth = isPassing ? (dark ? 1 : 0.5) : 0.5
-            layer?.borderColor = (isPassing ? (dark ? NSColor(white: 1, alpha: 0.16) : NSColor(white: 0, alpha: 0.14)) : NSColor.separatorColor).cgColor
+            layer?.borderWidth = 1
+            layer?.borderColor = (isPassing ? (dark ? NSColor(white: 1, alpha: 0.16) : NSColor(white: 0, alpha: 0.14)) : Theme.sepNS).cgColor
         }
     }
 
@@ -968,9 +968,9 @@ struct DropArtwork: View {
     @ObservedObject var state: DropState
     @Environment(\.colorScheme) private var scheme
 
-    private var veil: Color { scheme == .dark ? Color(.sRGB, red: 19 / 255, green: 19 / 255, blue: 22 / 255, opacity: 0.84) : Color(.sRGB, red: 245 / 255, green: 245 / 255, blue: 247 / 255, opacity: 0.86) }
+    private var veil: Color { scheme == .dark ? Color(.sRGB, red: 19 / 255, green: 19 / 255, blue: 22 / 255, opacity: 0.84) : Color(.sRGB, red: 236 / 255, green: 227 / 255, blue: 208 / 255, opacity: 0.86) }
 
-    private func acc12() -> Color { scheme == .dark ? Color(.sRGB, red: 10 / 255, green: 132 / 255, blue: 1, opacity: 0.16) : Color(.sRGB, red: 0, green: 122 / 255, blue: 1, opacity: 0.10) }
+    private func acc12() -> Color { scheme == .dark ? Color(.sRGB, red: 10 / 255, green: 132 / 255, blue: 1, opacity: 0.16) : Color(.sRGB, red: 3 / 255, green: 105 / 255, blue: 161 / 255, opacity: 0.10) }
 
     private func dropBox(radius: CGFloat = 12) -> some View {
         RoundedRectangle(cornerRadius: radius, style: .continuous).fill(acc12())
@@ -1181,7 +1181,7 @@ final class ColumnEdges: NSView {
 
     override func layout() {
         super.layout()
-        let h = bounds.height, d = M.barItem
+        let h = bounds.height, d = M.arrow
         arrowL.frame = NSRect(x: 6, y: (h - d) / 2, width: d, height: d)
         arrowR.frame = NSRect(x: bounds.width - 6 - d, y: (h - d) / 2, width: d, height: d)
     }
@@ -1214,8 +1214,8 @@ struct PresentationCapsule: View {
         let on = cols.on == columns
         return PresentationGlyph(columns: columns)
             .foregroundStyle(on ? Theme.text : Theme.text2)
-            .frame(width: 36, height: 30)
-            .background(Capsule().fill(on ? Theme.fill2 : .clear))
+            .frame(width: 34, height: 24)
+            .background(Capsule().fill(on ? Theme.segOn : .clear))
             .opacity(enabled ? 1 : 0.4)
             .background(AnchorView(box: AnchorBox(), name: columns ? "seg:cols" : "seg:single"))
             .contentShape(Capsule())
@@ -1225,13 +1225,13 @@ struct PresentationCapsule: View {
     }
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
             segment(columns: false, help: L.t("cols.single"), enabled: true) { cols.exit() }
             segment(columns: true, help: L.t("cols.side") + "  ⌥⌘C", enabled: cols.on || cols.canEnter) { cols.enter() }
         }
-        .padding(3).frame(height: M.barItem)
+        .padding(2).frame(height: M.barItem).fixedSize()
         .reportFrame(.present)          // la visite guidée y découpe son projecteur
-        .glass(radius: M.barItem / 2)
+        .bandCapsule(Theme.sunken)
         .accessibilityElement(children: .contain).accessibilityLabel(L.t("menu.view"))
     }
 }
@@ -1258,7 +1258,7 @@ struct LayoutCapsule: View {
             .contentShape(Rectangle())
             .onTapGesture { ColumnsMenus.pop(ColumnsMenus.layoutMenu(), below: box.view) }
             .help(L.t("cols.layouts")).accessibilityLabel(L.t("cols.layouts")).accessibilityAddTraits(.isButton)
-            Rectangle().fill(Theme.sep).frame(width: 0.5, height: 18).padding(.horizontal, 1)
+            Rectangle().fill(Theme.sep).frame(width: 1, height: 18).padding(.horizontal, 1)
             HStack(spacing: 5) {
                 ForEach(Array(cols.columns.enumerated()), id: \.element) { i, id in
                     if let a = cols.account(id) {
@@ -1274,7 +1274,7 @@ struct LayoutCapsule: View {
         }
         .padding(.leading, 13).padding(.trailing, 9).frame(height: M.barItem)
         .background(AnchorView(box: box, name: "layout"))
-        .glass(radius: M.barItem / 2)
+        .bandCapsule()
     }
 }
 
@@ -1292,7 +1292,7 @@ struct AddColumnButton: View {
             .frame(width: M.barItem, height: M.barItem).contentShape(Circle())
             .background(AnchorView(box: box, name: "plus"))
             .onTapGesture { if !full { ColumnsMenus.pop(ColumnsMenus.addMenu(), below: box.view) } }
-            .glass(radius: M.barItem / 2)
+            .bandCapsule()
             .help(help).accessibilityLabel(L.t("cols.add")).accessibilityAddTraits(.isButton)
     }
 }

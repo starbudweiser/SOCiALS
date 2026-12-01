@@ -36,6 +36,7 @@ private struct SGroup<Content: View>: View {
             if let title { Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.text2).padding(.init(top: 0, leading: 8, bottom: 7, trailing: 8)) }
             VStack(spacing: 0) { content }
                 .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(cardBG))
+                .overlay { RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(Theme.sep, lineWidth: 1).allowsHitTesting(false) }
             if let footnote {
                 Text(footnote).font(.system(size: 12)).foregroundStyle(Theme.text2).fixedSize(horizontal: false, vertical: true)
                     .padding(.init(top: 7, leading: 8, bottom: 0, trailing: 8))
@@ -52,7 +53,7 @@ private struct SRow<Content: View>: View {
     }
 }
 
-private struct SDivider: View { var body: some View { Rectangle().fill(Theme.sep).frame(height: 0.5).padding(.leading, 14) } }
+private struct SDivider: View { var body: some View { Rectangle().fill(Theme.sep).frame(height: 1).padding(.leading, 14) } }
 
 private struct LabelBlock: View {
     let title: String
@@ -79,16 +80,18 @@ struct SettingsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ZStack(alignment: .leading) {
-                DragRegion()
-                HStack(spacing: 4) {
+            BandBackground(title: L.t("set.window"))
+            ZStack {
+                WindowDragArea()
+                HStack(spacing: 0) {
                     ForEach(SettingsTab.allCases, id: \.rawValue) { t in
+                        if t != SettingsTab.allCases.first { Spacer(minLength: 0) }
                         VStack(spacing: 4) {
                             Image(systemName: t.symbol).font(.system(size: 17)).frame(height: 20)
                             Text(L.t(t.titleKey)).font(.system(size: 11)).lineLimit(1)
                         }
-                        .foregroundStyle(tab == t.rawValue ? Theme.text : Theme.text2)
-                        .frame(width: 80, height: 52)
+                        .foregroundStyle(Theme.text)
+                        .padding(.horizontal, 9).frame(minWidth: 78).frame(height: 52)
                         .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(tab == t.rawValue ? Theme.fill2 : .clear))
                         .contentShape(Rectangle())
                         .onTapGesture { nav.tab = t.rawValue }
@@ -97,10 +100,11 @@ struct SettingsView: View {
                         .accessibilityAddTraits(tab == t.rawValue ? [.isButton, .isSelected] : .isButton)
                     }
                 }
-                .padding(.leading, 82)
+                .padding(.horizontal, 20)
             }
-            .frame(height: 78)
-            .overlay(alignment: .bottom) { Rectangle().fill(Theme.sep).frame(height: 0.5) }
+            .frame(height: 68)
+            .background(Theme.solid)
+            .overlay(alignment: .bottom) { Rectangle().fill(Theme.sep).frame(height: 1) }
             Group {
                 switch SettingsTab(rawValue: tab) ?? .general {
                 case .general: GeneralTab()
@@ -115,7 +119,8 @@ struct SettingsView: View {
             }
             .padding(.init(top: 20, leading: 20, bottom: 22, trailing: 20))
         }
-        .frame(width: 760)
+        .frame(width: 780)
+        .foregroundStyle(Theme.text)
         .fixedSize(horizontal: false, vertical: true)
         .background(GeometryReader { Color.clear.preference(key: SettingsHeightKey.self, value: $0.size.height) })
         .onPreferenceChange(SettingsHeightKey.self) { h in AppDelegate.shared?.fitSettings(height: h) }
@@ -266,7 +271,7 @@ private struct PeopleTab: View {
                                         (Text(a.displayName) + Text(a.label.isEmpty ? "" : " · \(a.label)").foregroundColor(Theme.text2)).font(.system(size: 13)).lineLimit(1)
                                         Spacer(minLength: 8)
                                         Toggle("", isOn: Binding(get: { a.followsPeople }, set: { v in model.update(a.id) { $0.inPeople = v } }))
-                                            .labelsHidden().toggleStyle(.switch).tint(Theme.green)
+                                            .labelsHidden().toggleStyle(.switch).tint(Theme.switchOn)
                                     }
                                 }
                             }
@@ -293,7 +298,7 @@ private struct PeopleTab: View {
                         Button(L.t("set.people.erase.btn")) {
                             if Dialogs.confirm(title: L.t("set.people.erase.title"), text: L.t("set.people.erase.text"), button: L.t("svc.clear.confirm")) { store.clearAll() }
                         }
-                        .buttonStyle(CapsuleButtonStyle(height: 26, hPad: 12, tint: Theme.red)).font(.system(size: 12.5))
+                        .buttonStyle(CapsuleButtonStyle(height: 26, hPad: 12, tint: Theme.danger)).font(.system(size: 12.5))
                     }
                 }
                 note("set.people.privacy.note")
@@ -569,7 +574,7 @@ private struct ServicesTab: View {
                                 if !a.isApp {
                                     Text(L.t("ctx.notifs")).font(.system(size: 12)).foregroundStyle(Theme.text2)
                                     Toggle("", isOn: Binding(get: { a.notifications }, set: { v in model.update(a.id) { $0.notifications = v } }))
-                                        .labelsHidden().toggleStyle(.switch).tint(Theme.green)
+                                        .labelsHidden().toggleStyle(.switch).tint(Theme.switchOn)
                                 }
                                 IconButton(symbol: "trash", size: 28, help: L.t("ctx.remove")) {
                                     if Dialogs.confirm(title: L.t("svc.remove.title", a.displayName), text: L.t(a.isApp ? "app.remove.text" : "svc.remove.text"), button: L.t("svc.remove.confirm")) { model.remove(a.id) }
@@ -730,7 +735,7 @@ private struct PrivacyTab: View {
                                     Spacer(minLength: 8)
                                     // protéger : aucune demande ; retirer : Touch ID d'abord, et l'interrupteur reste allumé si la demande échoue
                                     Toggle("", isOn: Binding(get: { a.isProtected }, set: { lock.setProtected(a.id, $0) }))
-                                        .labelsHidden().toggleStyle(.switch).tint(Theme.green)
+                                        .labelsHidden().toggleStyle(.switch).tint(Theme.switchOn)
                                         .accessibilityLabel(L.t("lock.menu.protect") + " " + lock.name(a.id))
                                 }
                             }
@@ -802,7 +807,7 @@ private struct CalmRulePill: View {
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.text2)
             }
             .padding(.leading, 11).padding(.trailing, 8).frame(height: 24)
-            .background(Capsule().fill(Theme.fill))
+            .background(Capsule().fill(Theme.sunken))
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
     }
@@ -1067,7 +1072,7 @@ private struct AddCloseSheet: View {
                 Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(Theme.text3)
                 TextField(L.t("people.search"), text: $query).textFieldStyle(.plain).font(.system(size: 12.5))
             }
-            .padding(.horizontal, 12).frame(height: 30).background(Capsule().fill(Theme.fill)).padding(.bottom, 10)
+            .padding(.horizontal, 12).frame(height: 30).background(Capsule().fill(Theme.sunken)).padding(.bottom, 10)
             ScrollView(.vertical, showsIndicators: true) {
                 VStack(spacing: 0) {
                     if candidates.isEmpty { SRow { Text(L.t("quick.none")).font(.system(size: 13)).foregroundStyle(Theme.text2); Spacer() } }

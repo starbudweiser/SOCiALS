@@ -808,7 +808,7 @@ struct TourBubbleChrome<Content: View>: View {
         let r = Self.reach
         content
             .background { RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.win).shadow(color: .black.opacity(0.35), radius: 25, x: 0, y: 18) }
-            .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.sep, lineWidth: 0.5).allowsHitTesting(false) }
+            .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.sep, lineWidth: 1).allowsHitTesting(false) }
             .overlay(alignment: side == .bottom ? .bottomLeading : .topLeading) {
                 TourArrow(side: side)
                     .offset(x: side == .left ? -r : arrow - r, y: side == .left ? arrow - r : side == .top ? -r : r)
@@ -916,7 +916,7 @@ private struct TourCardChrome<Content: View>: View {
         content
             .frame(width: width)
             .background { RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.win).shadow(color: .black.opacity(0.4), radius: 35, x: 0, y: 24) }
-            .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.sep, lineWidth: 0.5).allowsHitTesting(false) }
+            .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.sep, lineWidth: 1).allowsHitTesting(false) }
     }
 }
 

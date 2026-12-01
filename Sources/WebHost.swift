@@ -766,7 +766,7 @@ final class ServiceSession: NSObject, ObservableObject, WKNavigationDelegate, WK
         let html = """
         <!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light dark">
         <style>
-        :root{--bg:#f7f1e3;--text:#2b2619;--text2:#5c533d;--text3:#6e644d;--accent:#007aff;--orange:#c46a00;--brand:#5b4be0}
+        :root{--bg:#f7f1e3;--text:#2b2619;--text2:#5c533d;--text3:#5f553e;--accent:#0369a1;--orange:#764b06;--brand:#5b4be0}
         @media (prefers-color-scheme: dark){:root{--bg:#1c1c1f;--text:#f5f5f7;--text2:rgba(235,235,245,.66);--text3:rgba(235,235,245,.40);--accent:#0a84ff;--orange:#ff9f0a;--brand:#8b7bff}}
         html,body{height:100%;margin:0}
         body{background:var(--bg);color:var(--text);font:13px -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;-webkit-font-smoothing:antialiased;

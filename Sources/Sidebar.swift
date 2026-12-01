@@ -9,7 +9,6 @@ struct SidebarView: View {
         let w = model.isRail ? M.rail : M.panel
         let hidden = model.sidebarHidden
         ZStack(alignment: .topLeading) {
-            DragRegion().frame(height: M.topRow)
             Group {
                 if model.isRail { (model.sidebarView == .people && !model.accounts.isEmpty ? AnyView(PeopleRail(model: model)) : AnyView(RailContent(model: model))).transition(.opacity) }
                 else { ExpandedContent(model: model).transition(.opacity) }
@@ -17,7 +16,7 @@ struct SidebarView: View {
         }
         .frame(width: w).frame(maxHeight: .infinity)
         .glass(radius: M.panelRadius)
-        .padding(.leading, M.gap).padding(.vertical, M.gap)
+        .padding(.leading, M.gap).padding(.top, M.top).padding(.bottom, M.gap)
         .offset(x: hidden && !M.reduceMotion ? -(w + 2 * M.gap) : 0)
         .opacity(hidden && M.reduceMotion ? 0 : 1)
         .allowsHitTesting(!hidden)
@@ -43,16 +42,7 @@ struct ExpandedContent: View {
     }
 
     var body: some View {
-        // la rangée du haut vient APRÈS la liste dans la pile : la liste (vue AppKit) peut s'étendre jusqu'au haut de la fenêtre,
-        // et le bouton, lui aussi une vue AppKit, doit être au-dessus pour recevoir le clic
-        ZStack(alignment: .top) {
-            sidebarBody
-            HStack {
-                Spacer()
-                IconButton(symbol: "sidebar.left", size: 30, help: L.t("side.collapse"), appKit: true) { model.toggleSidebar() }
-            }
-            .padding(.trailing, 10).frame(height: M.topRow)
-        }
+        sidebarBody
     }
 
     private var search: some View {
@@ -61,7 +51,7 @@ struct ExpandedContent: View {
             TextField(L.t(model.sidebarView == .people ? "people.search" : "side.search"), text: $query).textFieldStyle(.plain).font(.system(size: 12.5))
         }
         .padding(.horizontal, 12).frame(height: 30)
-        .background(Capsule().fill(Theme.fill))
+        .background(Capsule().fill(Theme.sunken))
         .padding(.horizontal, 10)
     }
 
@@ -108,13 +98,13 @@ struct ExpandedContent: View {
                     Text(L.t("quick.none")).font(.system(size: 12)).foregroundStyle(Theme.text2).frame(maxWidth: .infinity, minHeight: 60)
                 }
             }
-            .padding(.horizontal, 10).padding(.top, 6)
+            .padding(.horizontal, 10).padding(.top, 2)
         }
     }
 
     private var sidebarBody: some View {
         VStack(spacing: 0) {
-            Color.clear.frame(height: M.topRow)
+            Color.clear.frame(height: M.panelTop)
             if model.accounts.isEmpty {
                 placeholder
                 Spacer(minLength: 0)
@@ -498,7 +488,7 @@ struct PeopleServicesStrip: View {
             GeometryReader { g in strip(width: g.size.width) }.frame(height: 26)
         }
         .padding(.horizontal, 4).padding(.top, 10)
-        .overlay(alignment: .top) { Rectangle().fill(Theme.sep).frame(height: 0.5) }
+        .overlay(alignment: .top) { Rectangle().fill(Theme.sep).frame(height: 1) }
         .padding(.horizontal, 10).padding(.bottom, 10)
     }
 }
@@ -534,10 +524,11 @@ struct FeedCard: View {
                 }
             }
             .padding(.init(top: 10, leading: 12, bottom: 11, trailing: 12))
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.fill))
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.inset))
+            .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.sep, lineWidth: 1).allowsHitTesting(false) }
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .onTapGesture { AppDelegate.shared?.showSettings(tab: SettingsNav.balance) }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 10).padding(.top, 8)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
         }
@@ -696,12 +687,12 @@ struct RailContent: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Color.clear.frame(height: M.topRow)
+            Color.clear.frame(height: M.panelTop)
             if !model.accounts.isEmpty { RailViewButton(model: model) }
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 10) {
                     ForEach(Array(model.sections.enumerated()), id: \.element.id) { i, section in
-                        if i > 0 { Rectangle().fill(Theme.sep).frame(width: 28, height: 0.5).padding(.vertical, 2) }
+                        if i > 0 { Rectangle().fill(Theme.sep).frame(width: 28, height: 1).padding(.vertical, 2) }
                         ForEach(section.accounts) { a in
                             if let s = model.sessions[a.id] { RailItem(model: model, session: s, account: a) }
                         }
@@ -806,14 +797,14 @@ struct PeopleRail: View {
         // les services qui ont du nouveau, et ceux qui ont une colonne (une pastille les marque)
         let fresh = curtain.drawn ? [] : model.ordered.filter { (model.sessions[$0.id]?.unread ?? 0) > 0 || cols.isColumn($0.id) }
         VStack(spacing: 0) {
-            Color.clear.frame(height: M.topRow)
+            Color.clear.frame(height: M.panelTop)
             RailViewButton(model: model)
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 10) {
                     ForEach(lock.visible(store.waiting)) { PersonRailItem(model: model, person: $0) }
                     if let live = store.liveDigest {
                         // C3 : le résumé livré, après les personnes qui attendent, sous un séparateur ; un clic ouvre L3
-                        Rectangle().fill(Theme.sep).frame(width: 28, height: 0.5).padding(.vertical, 2)
+                        Rectangle().fill(Theme.sep).frame(width: 28, height: 1).padding(.vertical, 2)
                         DigestRailItem(model: model, digest: live)
                     }
                 }
@@ -823,7 +814,7 @@ struct PeopleRail: View {
             }
             .reportFrame(.peopleList)          // la visite guidée y découpe son projecteur (la liste du rail)
             VStack(spacing: 8) {
-                if !fresh.isEmpty { Rectangle().fill(Theme.sep).frame(width: 28, height: 0.5).padding(.bottom, 2) }
+                if !fresh.isEmpty { Rectangle().fill(Theme.sep).frame(width: 28, height: 1).padding(.bottom, 2) }
                 ForEach(fresh) { a in
                     ServiceTile(account: a, icon: model.sessions[a.id]?.icon, size: 24).glyph(0.46)
                         .overlay(alignment: .leading) { if cols.isColumn(a.id) { ColumnDot().offset(x: -9) } }

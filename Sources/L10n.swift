@@ -35,6 +35,7 @@ enum L {
     static let table: [String: [String]] = [
         // — menus
         "menu.about": ["À propos de SOCiALS", "About SOCiALS", "Acerca de SOCiALS", "Informazioni su SOCiALS"],
+        "set.window": ["Réglages de SOCiALS", "SOCiALS Settings", "Ajustes de SOCiALS", "Impostazioni di SOCiALS"],
         "menu.settings": ["Réglages…", "Settings…", "Ajustes…", "Impostazioni…"],
         "menu.hide": ["Masquer SOCiALS", "Hide SOCiALS", "Ocultar SOCiALS", "Nascondi SOCiALS"],
         "menu.hideothers": ["Masquer les autres", "Hide Others", "Ocultar otros", "Nascondi altre"],

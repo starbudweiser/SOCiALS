@@ -683,7 +683,7 @@ private struct GlanceColumn: View {
             let rows = VStack(spacing: 0) {
                 ForEach(lock.grouped(waiting)) { item($0) }
                 if let live = store.liveDigest {
-                    Rectangle().fill(Theme.sep).frame(height: 0.5).padding(.horizontal, 10).padding(.vertical, 8)
+                    Rectangle().fill(Theme.sep).frame(height: 1).padding(.horizontal, 10).padding(.vertical, 8)
                     digestRow(live)
                 }
             }
@@ -724,7 +724,7 @@ private struct GlanceColumn: View {
                 ForEach(recent) { row($0, big: false) }
             }
             if let live = store.liveDigest {
-                Rectangle().fill(Theme.sep).frame(height: 0.5).padding(.horizontal, 10).padding(.vertical, 8)
+                Rectangle().fill(Theme.sep).frame(height: 1).padding(.horizontal, 10).padding(.vertical, 8)
                 digestRow(live)
             }
             Spacer(minLength: 37)
@@ -752,7 +752,7 @@ private struct GlanceRail: View {
                     .help(p.displayName).accessibilityLabel(p.displayName).accessibilityAddTraits(.isButton)
             }
             if let live = store.liveDigest {
-                Rectangle().fill(Theme.sep).frame(width: 28, height: 0.5).padding(.vertical, 4)
+                Rectangle().fill(Theme.sep).frame(width: 28, height: 1).padding(.vertical, 4)
                 VStack(spacing: 6) {
                     AvatarStack(items: Array(store.stackItems(store.liveEntries).prefix(2)))
                     Text(live.railLabel).font(.system(size: 10.5)).foregroundStyle(Theme.text3)
@@ -811,7 +811,7 @@ private struct GlanceRight: View {
             .padding(.leading, 14).padding(.trailing, 10).frame(height: 46)
             .overlay(alignment: .bottom) {
                 ZStack(alignment: .bottom) {
-                    Rectangle().fill(Theme.sep).frame(height: 0.5)
+                    Rectangle().fill(Theme.sep).frame(height: 1)
                     if let s = glance.session { ProgressLine(session: s) }
                 }
             }
@@ -819,10 +819,10 @@ private struct GlanceRight: View {
             if let acc, lock.isLocked(acc.id) { LockPlate(accountID: acc.id, reduced: true).frame(maxWidth: .infinity, maxHeight: .infinity) }
             else { PageSlot().frame(maxWidth: .infinity, maxHeight: .infinity) }
             Text(L.t("glance.esc")).font(.system(size: 11)).foregroundStyle(Theme.text3).frame(maxWidth: .infinity).frame(height: 28)
-                .overlay(alignment: .top) { Rectangle().fill(Theme.sep).frame(height: 0.5) }
+                .overlay(alignment: .top) { Rectangle().fill(Theme.sep).frame(height: 1) }
         }
         .background(Theme.win)
-        .overlay(alignment: .leading) { Rectangle().fill(Theme.sep).frame(width: 0.5) }
+        .overlay(alignment: .leading) { Rectangle().fill(Theme.sep).frame(width: 1) }
     }
 }
 
@@ -851,7 +851,7 @@ struct ShortcutField: View {
     private func chip(_ s: String) -> some View {
         Text(s).font(.system(size: 12, weight: .semibold)).lineLimit(1)
             .padding(.horizontal, 7).frame(minWidth: 26).frame(height: 24)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.fill2))
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.fill))
     }
 
     var body: some View {
@@ -859,7 +859,7 @@ struct ShortcutField: View {
             if recording {
                 Text(L.t("set.glance.type")).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.accent)
                     .padding(.horizontal, 10).frame(height: 24)
-                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.fill2))
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.fill))
                     .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Theme.accent, lineWidth: 1))
             } else if let c = Chord.parse(stored) {
                 ForEach(Array(c.symbols.enumerated()), id: \.offset) { _, s in chip(s) }

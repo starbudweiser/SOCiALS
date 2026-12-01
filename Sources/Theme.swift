@@ -7,15 +7,18 @@ import SwiftUI
 enum M {
     static let panel: CGFloat = 300       // barre latérale complète
     static let rail: CGFloat = 64         // icônes seules
-    static let gap: CGFloat = 8           // marge du panneau et de la carte avec les bords de la fenêtre
+    static let gap: CGFloat = 12          // marge du panneau et de la carte avec les bords de la fenêtre
     static let panelRadius: CGFloat = 13
     static let cardRadius: CGFloat = 12
-    static let top: CGFloat = 60          // haut de la carte de contenu : la bande des capsules est au-dessus
-    static let topRow: CGFloat = 46       // rangée du haut du panneau : boutons de la fenêtre, bouton de barre latérale
+    static let top: CGFloat = 64          // haut du panneau et de la carte : le bandeau de titre (52) est au-dessus
+    static let panelTop: CGFloat = 10     // marge en tête du panneau
     static let rowHeight: CGFloat = 32
-    static let idHeight: CGFloat = 44     // capsule d'identité
-    static let barItem: CGFloat = 36      // groupe de navigation, boutons ronds, « Aller à… »
-    static let hiddenLeading: CGFloat = 86 // barre masquée : le bouton rond se place après les boutons de la fenêtre
+    static let barItem: CGFloat = 28      // toutes les capsules du bandeau, sur l'axe de 26 px
+    static let toggleX: CGFloat = 282     // bouton de barre latérale : au bout du panneau, ou après le nom (icônes seules, barre masquée)
+    static let toggleXShort: CGFloat = 186
+    static let toolsShort: CGFloat = 228  // départ des outils en icônes seules ou barre masquée
+    static let bubbleTop: CGFloat = 48    // bulles ancrées : 8 px sous les capsules du bandeau
+    static let arrow: CGFloat = 36        // flèches posées sur les colonnes
 
     /// Bord gauche de la carte de contenu (et de la barre d'outils) selon l'état de la barre latérale.
     static func contentLeft(hidden: Bool, compact: Bool) -> CGFloat { hidden ? gap : gap + (compact ? rail : panel) + gap }
@@ -38,23 +41,38 @@ enum Theme {
     // Clair sable (Socle) : le sombre garde les couleurs du système.
     /// Cartes de groupe : voile clair en sombre, surface sable en clair.
     static let card = dyn(dark: NSColor(white: 1, alpha: 0.08), light: NSColor(srgbRed: 0xf7 / 255, green: 0xf1 / 255, blue: 0xe3 / 255, alpha: 1))
+    /// Champ, liste déroulante, fond d'un sélecteur segmenté ; choix actif d'un sélecteur ; option non choisie (Socle, « Clair sable »).
+    static let sunken = dyn(dark: NSColor(white: 1, alpha: 0.08), light: NSColor(srgbRed: 0xe6 / 255, green: 0xdc / 255, blue: 0xc4 / 255, alpha: 1))
+    static let segOn = dyn(dark: NSColor(white: 1, alpha: 0.15), light: NSColor(srgbRed: 0xf7 / 255, green: 0xf1 / 255, blue: 0xe3 / 255, alpha: 1))
+    static let inset = dyn(dark: NSColor(white: 1, alpha: 0.08), light: NSColor(srgbRed: 0xef / 255, green: 0xe7 / 255, blue: 0xd3 / 255, alpha: 1))
     static let accent = Color(nsColor: NSColor(name: nil) { a in
         a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .controlAccentColor : NSColor(srgbRed: 0x03 / 255, green: 0x69 / 255, blue: 0xa1 / 255, alpha: 1) })
-    static let sep = dyn(dark: .separatorColor, light: NSColor(srgbRed: 0xd6 / 255, green: 0xc9 / 255, blue: 0xab / 255, alpha: 1))
-    static let text = dyn(dark: .labelColor, light: NSColor(srgbRed: 0x2b / 255, green: 0x26 / 255, blue: 0x19 / 255, alpha: 1))
-    static let text2 = dyn(dark: .secondaryLabelColor, light: NSColor(srgbRed: 0x5c / 255, green: 0x53 / 255, blue: 0x3d / 255, alpha: 1))
-    static let text3 = dyn(dark: .tertiaryLabelColor, light: NSColor(srgbRed: 0x6e / 255, green: 0x64 / 255, blue: 0x4d / 255, alpha: 1))
+    static func dynNS(dark: NSColor, light: NSColor) -> NSColor { NSColor(name: nil) { a in a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light } }
+    static let sepNS = dynNS(dark: .separatorColor, light: NSColor(srgbRed: 0xd6 / 255, green: 0xc9 / 255, blue: 0xab / 255, alpha: 1))
+    static let textNS = dynNS(dark: .labelColor, light: NSColor(srgbRed: 0x2b / 255, green: 0x26 / 255, blue: 0x19 / 255, alpha: 1))
+    static let text2NS = dynNS(dark: .secondaryLabelColor, light: NSColor(srgbRed: 0x5c / 255, green: 0x53 / 255, blue: 0x3d / 255, alpha: 1))
+    static let sep = Color(nsColor: sepNS)
+    static let text = Color(nsColor: textNS)
+    static let text2 = Color(nsColor: text2NS)
+    static let text3 = dyn(dark: .tertiaryLabelColor, light: NSColor(srgbRed: 0x5f / 255, green: 0x55 / 255, blue: 0x3e / 255, alpha: 1))
+    /// Pastille de non lus ; `danger` : texte d'une action destructive.
     static let red = Color(nsColor: .systemRed)
+    static let danger = dyn(dark: .systemRed, light: NSColor(srgbRed: 0x9e / 255, green: 0x2c / 255, blue: 0x1b / 255, alpha: 1))
+    static let switchOn = dyn(dark: .systemGreen, light: NSColor(srgbRed: 0x34 / 255, green: 0xc7 / 255, blue: 0x59 / 255, alpha: 1))
     static let green = dyn(dark: .systemGreen, light: NSColor(srgbRed: 0x27 / 255, green: 0x60 / 255, blue: 0x38 / 255, alpha: 1))
     /// Fonds de la maquette : fenêtre (`--chat`), carte de contenu (`--win`), anneau des pastilles (`--ring`), état « hors connexion » (`--orange`).
     static let chatNS = NSColor(name: nil) { a in a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(srgbRed: 0x13 / 255, green: 0x13 / 255, blue: 0x16 / 255, alpha: 1) : NSColor(srgbRed: 0xec / 255, green: 0xe3 / 255, blue: 0xd0 / 255, alpha: 1) }
     static let chat = Color(nsColor: chatNS)
     static let winNS = NSColor(name: nil) { a in a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(srgbRed: 0x1c / 255, green: 0x1c / 255, blue: 0x1f / 255, alpha: 1) : NSColor(srgbRed: 0xf7 / 255, green: 0xf1 / 255, blue: 0xe3 / 255, alpha: 1) }
     static let win = Color(nsColor: winNS)
-    static let ring = dyn(dark: NSColor(srgbRed: 0x2b / 255, green: 0x2b / 255, blue: 0x31 / 255, alpha: 1), light: NSColor(srgbRed: 0xe3 / 255, green: 0xd9 / 255, blue: 0xc1 / 255, alpha: 1))
-    static let orange = dyn(dark: NSColor(srgbRed: 1, green: 0x9f / 255, blue: 0x0a / 255, alpha: 1), light: NSColor(srgbRed: 0xc4 / 255, green: 0x6a / 255, blue: 0, alpha: 1))
+    static let ring = dyn(dark: NSColor(srgbRed: 0x2b / 255, green: 0x2b / 255, blue: 0x31 / 255, alpha: 1), light: NSColor(srgbRed: 0xe1 / 255, green: 0xd6 / 255, blue: 0xbd / 255, alpha: 1))
+    /// Ligne choisie d'« Aller à… » : accent en sombre, sable appuyé en clair (jamais de bleu plein).
+    static let quickFill = dyn(dark: .controlAccentColor, light: NSColor(srgbRed: 0xdb / 255, green: 0xcd / 255, blue: 0xae / 255, alpha: 1))
+    static let quickText = dyn(dark: .white, light: NSColor(srgbRed: 0x2b / 255, green: 0x26 / 255, blue: 0x19 / 255, alpha: 1))
+    static let quickSub = dyn(dark: NSColor(white: 1, alpha: 0.8), light: NSColor(srgbRed: 0x5c / 255, green: 0x53 / 255, blue: 0x3d / 255, alpha: 1))
+    static let orange = dyn(dark: NSColor(srgbRed: 1, green: 0x9f / 255, blue: 0x0a / 255, alpha: 1), light: NSColor(srgbRed: 0x76 / 255, green: 0x4b / 255, blue: 0x06 / 255, alpha: 1))
     /// Voile de la feuille d'ajout (`--scrim`).
-    static let scrimNS = NSColor(name: nil) { a in NSColor.black.withAlphaComponent(a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? 0.34 : 0.22) }
+    static let scrimNS = dynNS(dark: NSColor(white: 0, alpha: 0.34), light: NSColor(srgbRed: 43 / 255, green: 38 / 255, blue: 25 / 255, alpha: 0.24))
     /// Lettre minuscule du nom de l'appli (règle « Nom de l'appli ») : #8b7bff en sombre, #5b4be0 en clair.
     static let indigo = dyn(dark: NSColor(srgbRed: 0x8b / 255, green: 0x7b / 255, blue: 1, alpha: 1), light: NSColor(srgbRed: 0x5b / 255, green: 0x4b / 255, blue: 0xe0 / 255, alpha: 1))
     static let indigoNS = NSColor(name: nil) { a in
@@ -114,6 +132,7 @@ private struct GlassModifier: ViewModifier {
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content
+            .foregroundStyle(Theme.text)
             .background {
                 if strong {
                     shape.fill(Theme.solid2).shadow(color: .black.opacity(0.22), radius: 16, y: 12)
@@ -121,7 +140,7 @@ private struct GlassModifier: ViewModifier {
                     shape.fill(Theme.solid)
                 }
             }
-            .overlay { shape.strokeBorder(Theme.sep, lineWidth: 0.5).allowsHitTesting(false) }
+            .overlay { shape.strokeBorder(Theme.sep, lineWidth: 1).allowsHitTesting(false) }
     }
 }
 
@@ -129,6 +148,8 @@ extension View {
     /// Surface mate arrondie (panneau, capsules, feuille) ; `strong` : surface flottante, avec son ombre.
     /// Le nom « glass » reste celui des appels, d'avant le passage au mat.
     func glass(radius: CGFloat, strong: Bool = false) -> some View { modifier(GlassModifier(radius: radius, strong: strong)) }
+    /// Capsule du bandeau de titre : un remplissage, sans filet ni ombre (contrôle, ou champ pour un sélecteur et « Aller à… »).
+    func bandCapsule(_ fill: Color = Theme.fill) -> some View { background(Capsule().fill(fill)) }
 }
 
 /// Zone qui déplace la fenêtre (fond des barres, sans barre de titre visible).
@@ -303,8 +324,8 @@ struct BarButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 13.5)).foregroundStyle(Theme.text2)
-                .frame(width: 32, height: 30)
-                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(hover && enabled ? Theme.fill : .clear))
+                .frame(width: 32, height: M.barItem)
+                .background(Capsule().fill(hover && enabled ? Theme.fill2 : .clear))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain).disabled(!enabled).opacity(enabled ? 1 : 0.35)
@@ -325,10 +346,10 @@ struct CapsuleButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(tint ?? (prominent ? Color.white : Color.primary))
+            .foregroundStyle(tint ?? (prominent ? Color.white : Theme.text))
             .padding(.horizontal, hPad)
             .frame(height: height)
-            .background(Capsule().fill(prominent ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(fill)))
+            .background(Capsule().fill(prominent ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(fill)))
             .opacity(configuration.isPressed ? 0.85 : 1)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
@@ -339,7 +360,7 @@ struct CapsuleButtonStyle: ButtonStyle {
 struct PillBackground: ViewModifier {
     var height: CGFloat = 30
     func body(content: Content) -> some View {
-        content.frame(height: height).background(Capsule().fill(Theme.fill))
+        content.frame(height: height).background(Capsule().fill(Theme.sunken))
     }
 }
 extension View { func pill(height: CGFloat = 30) -> some View { modifier(PillBackground(height: height)) } }
@@ -356,7 +377,7 @@ struct SwitchRow: View {
                 if let subtitle { Text(subtitle).font(.system(size: 12)).foregroundStyle(Theme.text2).fixedSize(horizontal: false, vertical: true) }
             }
             Spacer(minLength: 8)
-            Toggle("", isOn: $isOn).labelsHidden().toggleStyle(.switch).tint(Theme.green)
+            Toggle("", isOn: $isOn).labelsHidden().toggleStyle(.switch).tint(Theme.switchOn)
         }
     }
 }
@@ -377,13 +398,13 @@ struct CapsuleSegmented<T: Hashable>: View {
                     .lineLimit(1)
                     .foregroundStyle(selection == value ? Theme.text : Theme.text2)
                     .padding(.horizontal, width == nil ? hPad : 0).frame(maxWidth: width == nil ? nil : .infinity).frame(height: 24 + (font > 12 ? 4 : 0))
-                    .background(Capsule().fill(selection == value ? Theme.fill2 : .clear).shadow(color: .black.opacity(selection == value ? 0.12 : 0), radius: 1, y: 1))
+                    .background(Capsule().fill(selection == value ? Theme.segOn : .clear))
                     .contentShape(Capsule())
                     .onTapGesture { withAnimation(.easeOut(duration: 0.12)) { selection = value } }
             }
         }
         .padding(2)
-        .background(Capsule().fill(Theme.fill))
+        .background(Capsule().fill(Theme.sunken))
         .frame(width: width)
         .fixedSize(horizontal: width == nil, vertical: true)
     }
@@ -406,7 +427,7 @@ struct PopupPill<T: Hashable>: View {
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.text2)
             }
             .padding(.leading, 11).padding(.trailing, 8).frame(height: 24)
-            .background(Capsule().fill(Theme.fill))
+            .background(Capsule().fill(Theme.sunken))
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
     }

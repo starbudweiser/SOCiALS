@@ -9,7 +9,6 @@ struct RootView: View {
         let left = M.contentLeft(hidden: model.sidebarHidden, compact: model.isRail)
         ZStack(alignment: .topLeading) {
             Theme.chat
-            DragRegion().frame(height: M.top)                  // la bande du haut, hors capsules, déplace la fenêtre
             if model.accounts.isEmpty {
                 EmptyState(model: model).curtainVeil().padding(.leading, left).padding(.trailing, M.gap)
             } else {
@@ -20,17 +19,19 @@ struct RootView: View {
                 if home { PeopleHome(model: model).curtainVeil().padding(.init(top: M.top, leading: left, bottom: M.gap, trailing: M.gap)) }
             }
             SidebarView(model: model)
+            BandBackground()                                   // le bandeau, hors capsules, déplace la fenêtre
             ToolbarView(model: model)
             if model.showAdd { AddSheet(model: model).transition(.opacity) }
         }
         .coordinateSpace(name: "root")
+        .foregroundStyle(Theme.text)
         .background(Theme.chat)
         .ignoresSafeArea()
         .id(model.langTick)
     }
 }
 
-// MARK: - Capsules de la barre d'outils (flottantes, à 8 px du haut)
+// MARK: - Outils du bandeau de titre (28 px de haut, axe à 26 px)
 
 struct ToolbarView: View {
     @ObservedObject var model: AppModel
@@ -38,7 +39,9 @@ struct ToolbarView: View {
     @ObservedObject private var curtain = CurtainCenter.shared
     @ObservedObject private var cols = ColumnsCenter.shared
 
-    private var leading: CGFloat { model.sidebarHidden ? M.hiddenLeading : M.contentLeft(hidden: false, compact: model.isRail) }
+    /// Icônes seules ou barre masquée : le bouton de barre latérale et les outils suivent le nom ; sinon ils suivent le panneau.
+    private var short: Bool { model.sidebarHidden || model.isRail }
+    private var leading: CGFloat { short ? M.toolsShort : M.contentLeft(hidden: false, compact: false) }
     /// Largeur de la carte de contenu : sous 700 px, la capsule Messages | Fil n'affiche que ses symboles et « Aller à… » devient rond.
     @State private var contentWidth: CGFloat = 2000
     private var narrow: Bool { contentWidth < 700 }
@@ -54,7 +57,7 @@ struct ToolbarView: View {
                 .foregroundStyle(model.dnd ? Theme.accent : Theme.text2)
                 .frame(width: M.barItem, height: M.barItem).contentShape(Circle())
         }
-        .buttonStyle(.plain).glass(radius: M.barItem / 2)
+        .buttonStyle(.plain).bandCapsule()
         .help(L.t("tb.dnd")).accessibilityLabel(L.t("tb.dnd"))
     }
 
@@ -66,31 +69,23 @@ struct ToolbarView: View {
                 Image(systemName: "magnifyingglass").font(.system(size: narrow ? 14 : 12))
                 if !narrow {
                     Text(L.t("tb.goto.short")).font(.system(size: 12.5))
-                    Text("⌘K").font(.system(size: 11)).foregroundStyle(Theme.text3).padding(.leading, 6)
+                    Text("⌘K").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.text2).padding(.leading, 6)
                 }
             }
             .foregroundStyle(Theme.text2)
-            .padding(.horizontal, narrow ? 0 : 14).frame(width: narrow ? M.barItem : nil).frame(height: M.barItem)
+            .padding(.horizontal, narrow ? 0 : 12).frame(width: narrow ? M.barItem : nil).frame(height: M.barItem)
             .background(Capsule().fill(model.showQuick ? Theme.fill2 : .clear))      // enfoncée pendant que la palette est ouverte
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain).glass(radius: M.barItem / 2)
+        .buttonStyle(.plain).bandCapsule(Theme.sunken).fixedSize()
         .help(L.t("tb.goto")).accessibilityLabel(L.t("tb.goto"))
         .reportFrame(.goto)
     }
 
     var body: some View {
         // sous le rideau, la barre d'outils est vide (rien à droite non plus)
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             if !curtain.drawn {
-            if model.compact || model.sidebarHidden {
-                Button { model.toggleSidebar() } label: {
-                    Image(systemName: "sidebar.left").font(.system(size: 14)).foregroundStyle(Theme.text2)
-                        .frame(width: M.barItem, height: M.barItem).contentShape(Circle())
-                }
-                .buttonStyle(.plain).glass(radius: M.barItem / 2)
-                .help(L.t(model.sidebarHidden ? "side.expand" : "side.collapse")).accessibilityLabel(L.t(model.sidebarHidden ? "side.expand" : "side.collapse"))
-            }
             if cols.on {
                 // côte à côte : la capsule de la disposition, un vide, le « + », la présentation, « Aller à… » (le reste est dans les en-têtes)
                 LayoutCapsule().layoutPriority(2)
@@ -118,8 +113,13 @@ struct ToolbarView: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
         .padding(.leading, leading).padding(.trailing, M.gap)
-        .frame(height: M.idHeight, alignment: .center)
-        .padding(.top, M.gap)
+        .frame(height: WindowChrome.barHeight, alignment: .center)
+        .overlay(alignment: .leading) {
+            if !curtain.drawn {
+                IconButton(symbol: "sidebar.left", size: 30, help: L.t(model.sidebarHidden ? "side.expand" : "side.collapse"), appKit: true) { model.toggleSidebar() }
+                    .padding(.leading, short ? M.toggleXShort : M.toggleX)
+            }
+        }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
@@ -142,7 +142,7 @@ struct SessionBar: View {
     }
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             if !account.isApp {
                 HStack(spacing: 0) {
                     BarButton(symbol: "chevron.left", help: L.t("tb.back"), enabled: session.canGoBack) { session.back() }
@@ -151,27 +151,35 @@ struct SessionBar: View {
                         session.isLoading ? session.stop() : session.reload()
                     }
                 }
-                .padding(.horizontal, 2).frame(height: M.barItem)
-                .glass(radius: M.barItem / 2)
+                .frame(height: M.barItem)
+                .bandCapsule()
             }
             if let person {
                 PersonCapsule(person: person, session: session, account: account)
             } else {
                 let sub = subtitle
-                HStack(spacing: 10) {
-                    ServiceTile(account: account, icon: session.icon, size: 28)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(account.displayName).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                        Text(sub.text).font(.system(size: 11)).foregroundStyle(sub.color).lineLimit(1)
-                    }
+                // une seule ligne ; sans la place, le sous-titre s'efface (il reste en infobulle)
+                ViewThatFits(in: .horizontal) {
+                    identity(sub.text, sub.color)
+                    identity(nil, sub.color)
                 }
-                .padding(.leading, 8).padding(.trailing, 16).frame(height: M.idHeight)
+                .help(sub.text)
+                .padding(.leading, 6).padding(.trailing, 13).frame(height: M.barItem)
                 .overlay(alignment: .bottomLeading) { ProgressLine(session: session) }
                 .clipShape(Capsule())
                 .reportFrame(.identity)
-                .glass(radius: M.idHeight / 2)
+                .bandCapsule()
             }
         }
+    }
+
+    private func identity(_ sub: String?, _ color: Color) -> some View {
+        HStack(spacing: 8) {
+            ServiceTile(account: account, icon: session.icon, size: 18)
+            Text(account.displayName).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+            if let sub { Text(sub).font(.system(size: 11)).foregroundStyle(color).lineLimit(1) }
+        }
+        .fixedSize()
     }
 }
 
@@ -190,13 +198,13 @@ struct PersonCapsule: View {
         let fresh = !shown && person.identities.filter { $0.accountID == id }.reduce(0) { $0 + $1.count } > 0
         return ZStack(alignment: .topTrailing) {
             if let acc {
-                ServiceTile(account: acc, icon: AppModel.shared.sessions[id]?.icon, size: 22).glyph(0.5)
-                    .background { if shown { RoundedRectangle(cornerRadius: 22 * 0.27 + 2, style: .continuous).fill(Theme.win).padding(-2) } }
-                    .background { if shown { RoundedRectangle(cornerRadius: 22 * 0.27 + 3.5, style: .continuous).fill(Theme.accent).padding(-3.5) } }
+                ServiceTile(account: acc, icon: AppModel.shared.sessions[id]?.icon, size: 18).glyph(0.5)
+                    .background { if shown { RoundedRectangle(cornerRadius: 18 * 0.27 + 1.5, style: .continuous).fill(Theme.win).padding(-1.5) } }
+                    .background { if shown { RoundedRectangle(cornerRadius: 18 * 0.27 + 3, style: .continuous).fill(Theme.accent).padding(-3) } }
             }
             if fresh { Circle().fill(Theme.red).frame(width: 8, height: 8).background(Circle().fill(Theme.ring).padding(-2)).offset(x: 2, y: -2) }
         }
-        .frame(width: 22, height: 22)
+        .frame(width: 18, height: 18)
         .contentShape(Rectangle())
         .onTapGesture { store.open(person.id, account: id) }
         .help(acc?.displayName ?? "")
@@ -207,26 +215,32 @@ struct PersonCapsule: View {
     var body: some View {
         let ident = person.identities.filter { $0.accountID == account.id }.max { $0.last < $1.last } ?? person.latest
         let grouped = person.accountIDs.count > 1
-        HStack(spacing: 10) {
-            PersonAvatar(person: person, size: 28)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(person.displayName).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                Text(L.t("people.in", account.displayName, ident.map { PeopleFormat.stamp($0.last) } ?? ""))
-                    .font(.system(size: 11)).foregroundStyle(Theme.text2).lineLimit(1)
+        let sub = L.t("people.in", account.displayName, ident.map { PeopleFormat.stamp($0.last) } ?? "")
+        HStack(spacing: 8) {
+            PersonAvatar(person: person, size: 20)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    name
+                    Text(sub).font(.system(size: 11)).foregroundStyle(Theme.text2).lineLimit(1)
+                }
+                .fixedSize()
+                name
             }
-            .frame(maxWidth: 240, alignment: .leading).fixedSize(horizontal: true, vertical: false)
+            .help(sub)
             if grouped {
-                Rectangle().fill(Theme.sep).frame(width: 0.5, height: 22).padding(.horizontal, 2)
+                Rectangle().fill(Theme.sep).frame(width: 1, height: 16).padding(.horizontal, 2)
                 ForEach(person.accountIDs, id: \.self) { tile($0) }
             }
         }
-        .padding(.leading, 8).padding(.trailing, grouped ? 11 : 16).frame(height: M.idHeight)
+        .padding(.leading, 5).padding(.trailing, grouped ? 9 : 13).frame(height: M.barItem)
         .overlay(alignment: .bottomLeading) { ProgressLine(session: session) }
         .clipShape(Capsule())
         .reportFrame(.identity)
         .reportFrame(.person)
-        .glass(radius: M.idHeight / 2)
+        .bandCapsule()
     }
+
+    private var name: some View { Text(person.displayName).font(.system(size: 13, weight: .semibold)).lineLimit(1) }
 }
 
 /// Capsule Plus tard | Fait (G1, G2) : verre de 36 px, segments de 30 px, comme Messages | Fil. « Plus tard » reste enfoncé pendant que sa
@@ -245,9 +259,9 @@ struct PersonActions: View {
                 Image(systemName: symbol).font(.system(size: 14))
                 if !compact { Text(title).font(.system(size: 12.5, weight: .medium)).lineLimit(1) }
             }
-            .foregroundStyle(tint ?? (pressed ? Color.primary : Theme.text2))
-            .padding(.horizontal, compact ? 0 : 13).frame(width: compact ? 30 : nil).frame(height: 30)
-            .background(Capsule().fill(pressed ? Theme.fill : .clear))
+            .foregroundStyle(tint ?? (pressed ? Theme.text : Theme.text2))
+            .padding(.horizontal, compact ? 0 : 13).frame(width: compact ? 32 : nil).frame(height: M.barItem)
+            .background(Capsule().fill(pressed ? Theme.fill2 : .clear))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -256,16 +270,16 @@ struct PersonActions: View {
 
     var body: some View {
         let done = store.person(person.id)?.state == .recent
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
             segment("clock", L.t("people.later"), pressed: laterOpen) {
                 if laterOpen { FeedBubbles.shared.dismiss() } else { FeedBubbles.shared.show(.later(person.id)) }
             }
             .reportFrame(.later)
             segment("checkmark", L.t("people.done"), tint: done ? Theme.accent : nil) { FeedBubbles.shared.dismiss(); store.done(person.id) }
         }
-        .padding(3)
+        .fixedSize()
         .reportFrame(.actions)          // la visite guidée y découpe son projecteur
-        .glass(radius: 18)
+        .bandCapsule()
     }
 }
 
@@ -304,9 +318,9 @@ struct FeedCapsule: View {
                 icon()
                 if !narrow { Text(title).font(.system(size: 12.5, weight: .medium)).monospacedDigit().lineLimit(1) }
             }
-            .foregroundStyle(color ?? (active ? Color.primary : Theme.text2))
-            .padding(.horizontal, narrow ? 0 : 13).frame(width: narrow ? 30 : nil).frame(height: 30)
-            .background(Capsule().fill(active ? Theme.fill2 : pressed ? Theme.fill : .clear))
+            .foregroundStyle(color ?? (active ? Theme.text : Theme.text2))
+            .padding(.horizontal, narrow ? 0 : 13).frame(width: narrow ? 32 : nil).frame(height: 24)
+            .background(Capsule().fill(active ? Theme.segOn : pressed ? Theme.fill2 : .clear))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -329,9 +343,9 @@ struct FeedCapsule: View {
             }
             .reportFrame(.fil)
         }
-        .padding(3)
+        .padding(2).fixedSize()
         .reportFrame(.capsule)
-        .glass(radius: 18)
+        .bandCapsule(Theme.sunken)
     }
 }
 
@@ -393,7 +407,7 @@ struct QuickSwitcher: View {
     }
 
     private func row(_ it: Item, selected: Bool) -> some View {
-        let sub = selected ? Color.white.opacity(0.8) : Theme.text2
+        let sub = selected ? Theme.quickSub : Theme.text2
         return HStack(spacing: 10) {
             switch it {
             case .person(let p):
@@ -404,7 +418,7 @@ struct QuickSwitcher: View {
                 }
                 Spacer(minLength: 8)
                 Text(p.state == .later ? PeopleFormat.when(p.shownDate) : PeopleFormat.stamp(p.shownDate))
-                    .font(.system(size: 11).monospacedDigit()).foregroundStyle(selected ? Color.white.opacity(0.8) : Theme.text3)
+                    .font(.system(size: 11).monospacedDigit()).foregroundStyle(selected ? Theme.quickSub : Theme.text3)
             case .service(let a):
                 ServiceTile(account: a, icon: model.sessions[a.id]?.icon, size: 22)
                 (Text(a.displayName) + Text(a.label.isEmpty ? "" : " · \(a.label)").foregroundColor(sub)).font(.system(size: 13)).lineLimit(1)
@@ -412,9 +426,9 @@ struct QuickSwitcher: View {
                 if let n = model.sessions[a.id]?.unread, n > 0 { CountBadge(count: n) }
             }
         }
-        .foregroundStyle(selected ? Color.white : Theme.text)
+        .foregroundStyle(selected ? Theme.quickText : Theme.text)
         .padding(.horizontal, 10).frame(height: 40)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(selected ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Color.clear)))
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(selected ? Theme.quickFill : .clear))
         .contentShape(Rectangle())
         .onTapGesture { pick(it) }
         .id(it.id)
@@ -430,7 +444,7 @@ struct QuickSwitcher: View {
                     .onSubmit { if list.indices.contains(index) { pick(list[index]) } }
             }
             .padding(.horizontal, 11).frame(height: 34)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.fill))
+            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.sunken))
             .padding(.bottom, 6)
             if list.isEmpty {
                 Text(L.t("quick.none")).font(.system(size: 12)).foregroundStyle(Theme.text2).frame(maxWidth: .infinity, minHeight: 40)
@@ -454,7 +468,7 @@ struct QuickSwitcher: View {
             }
             .font(.system(size: 11)).foregroundStyle(Theme.text3)
             .frame(maxWidth: .infinity).padding(.top, 8).padding(.bottom, 3)
-            .overlay(alignment: .top) { Rectangle().fill(Theme.sep).frame(height: 0.5) }
+            .overlay(alignment: .top) { Rectangle().fill(Theme.sep).frame(height: 1) }
             .padding(.top, 6)
         }
         .padding(8)
@@ -486,7 +500,7 @@ final class QuickPalette {
     private var panel: NSPanel?
     private var monitor: Any?
     private var observers: [NSObjectProtocol] = []
-    private let topY = M.gap + (M.idHeight + M.barItem) / 2 + 8
+    private let topY = M.bubbleTop
 
     /// Ouvre ou ferme le panneau selon `AppModel.showQuick` (bouton, ⌘K, menu Service).
     func sync(attempt: Int = 0) {
@@ -701,7 +715,7 @@ struct ContentCard: View {
             }
         }
         .clipShape(shape)
-        .overlay { if model.selected?.isApp == true { shape.strokeBorder(Theme.sep, lineWidth: 0.5) } }
+        .overlay { if model.selected?.isApp == true { shape.strokeBorder(Theme.sep, lineWidth: 1) } }
     }
 }
 
@@ -854,16 +868,16 @@ final class WebHostView: NSView {
         layer?.cornerRadius = columns ? 0 : M.cardRadius
         layer?.cornerCurve = .continuous
         layer?.masksToBounds = !columns       // la carte rogne les vues WebKit et le voile
-        layer?.borderWidth = columns ? 0 : 0.5
+        layer?.borderWidth = columns ? 0 : 1
     }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        effectiveAppearance.performAsCurrentDrawingAppearance { layer?.borderColor = NSColor.separatorColor.cgColor }
+        effectiveAppearance.performAsCurrentDrawingAppearance { layer?.borderColor = Theme.sepNS.cgColor }
     }
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        effectiveAppearance.performAsCurrentDrawingAppearance { layer?.borderColor = NSColor.separatorColor.cgColor }
+        effectiveAppearance.performAsCurrentDrawingAppearance { layer?.borderColor = Theme.sepNS.cgColor }
     }
 
     func setDim(_ on: Bool, onTap: @escaping () -> Void) {
@@ -1483,7 +1497,7 @@ struct CalmTodayCard: View {
         }
         .padding(.init(top: 14, leading: 16, bottom: 13, trailing: 16))
         .frame(width: 440, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.fill))
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.card))
         .accessibilityElement(children: .combine)
     }
 
@@ -1550,13 +1564,13 @@ struct DigestView: View {
                     .font(.system(size: 13.5)).foregroundStyle(Theme.text2).padding(.top, 6)
                 VStack(spacing: 0) {
                     ForEach(Array(entries.enumerated()), id: \.element.id) { i, e in
-                        if i > 0 { Rectangle().fill(Theme.sep).frame(height: 0.5).padding(.leading, 62) }
+                        if i > 0 { Rectangle().fill(Theme.sep).frame(height: 1).padding(.leading, 62) }
                         DigestEntryRow(entry: e, hover: hover == e.id || isLaterOpen(e), onHover: { inside in
                             if inside { hover = e.id } else if hover == e.id { hover = nil }
                         })
                     }
                 }
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.fill))
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.card))
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .padding(.top, 19.5)
                 HStack(spacing: 7) {

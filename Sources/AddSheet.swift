@@ -59,7 +59,7 @@ struct AddSheet: View {
         TextField(placeholder, text: text)
             .textFieldStyle(.plain).font(.system(size: 13))
             .padding(.horizontal, 11).frame(width: 200, height: 30)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.fill))
+            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.sunken))
     }
 
     private func formRow(_ title: String, _ hint: String?, minHeight: CGFloat = 48, _ content: some View) -> some View {
@@ -88,7 +88,7 @@ struct AddSheet: View {
                 Text(title(d)).font(.system(size: 12)).lineLimit(1)
             }
             .frame(maxWidth: .infinity).frame(height: 92)
-            .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(on ? Theme.accent.opacity(0.2) : Theme.fill))
+            .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(on ? Theme.accent.opacity(0.2) : Theme.inset))
             .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(Theme.accent, lineWidth: on ? 2 : 0))
             .overlay(alignment: .topTrailing) {
                 if d.isApp && d.key != "app" { Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.text2).padding(8) }
@@ -111,7 +111,7 @@ struct AddSheet: View {
         let rows = max(1, (list.count + 4) / 5)
         let natural = min(296, CGFloat(rows) * 92 + CGFloat(rows - 1) * 10)
         // hauteur du reste de la feuille (titre, recherche, aide, formulaire, boutons) : la grille prend ce qui reste de la fenêtre
-        let form: CGFloat = 52 + (selection?.needsURL == true ? 97 : 0) + (selection?.isApp == true ? 48.5 : 0)
+        let form: CGFloat = 52 + (selection?.needsURL == true ? 98 : 0) + (selection?.isApp == true ? 49 : 0)
         let overhead: CGFloat = 66 + 64 + (filter == .apps ? 46 : 0) + 22 + form + 50 + 20
         return VStack(alignment: .leading, spacing: 0) {
             Text(L.t("add.title")).font(.system(size: 19, weight: .bold)).tracking(-0.2)
@@ -122,7 +122,7 @@ struct AddSheet: View {
                     TextField(L.t("add.search"), text: $query).textFieldStyle(.plain).font(.system(size: 12.5)).focused($searchFocused)
                 }
                 .padding(.horizontal, 12).frame(height: 34)
-                .background(Capsule().fill(Theme.fill))
+                .background(Capsule().fill(Theme.sunken))
                 CapsuleSegmented(options: [(AddFilter.all, L.t("add.all")), (.messaging, L.t("cat.messaging")), (.social, L.t("cat.social")),
                                            (.work, L.t("cat.work")), (.video, L.t("cat.video")), (.apps, L.t("cat.apps"))],
                                  selection: $filter, font: 12.5, hPad: 11)
@@ -141,19 +141,19 @@ struct AddSheet: View {
             VStack(spacing: 0) {
                 if selection?.needsURL == true {
                     formRow(L.t("add.name"), nil, field($nameText, ""))
-                    Rectangle().fill(Theme.sep).frame(height: 0.5)
+                    Rectangle().fill(Theme.sep).frame(height: 1)
                     formRow(L.t("add.url"), L.t("add.url.hint"), field($urlText, "https://"))
-                    Rectangle().fill(Theme.sep).frame(height: 0.5)
+                    Rectangle().fill(Theme.sep).frame(height: 1)
                 }
                 if let s = selection, s.isApp {
                     formRow(L.t("add.app"), appHint(s), Button(L.t("add.app.choose")) { if let u = AppLink.choose() { appURL = u } }
                         .buttonStyle(CapsuleButtonStyle(height: 28, hPad: 12, fill: Theme.fill2)).font(.system(size: 12.5)))
-                    Rectangle().fill(Theme.sep).frame(height: 0.5)
+                    Rectangle().fill(Theme.sep).frame(height: 1)
                 }
                 formRow(L.t("add.label"), L.t("add.label.hint"), minHeight: 52, field($label, L.t("add.label.ph")))
             }
             .padding(.horizontal, 14).padding(.vertical, 4)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.fill))
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.inset))
             .padding(.top, 14)
             HStack(spacing: 10) {
                 Spacer()
@@ -255,7 +255,7 @@ struct Scrim: NSViewRepresentable {
         var holeRadius: CGFloat = 0
         override func mouseDown(with event: NSEvent) { onTap?() }
         override var wantsUpdateLayer: Bool { true }
-        override func updateLayer() { layer?.backgroundColor = Theme.scrimNS.cgColor }   // 34 % en sombre, 22 % en clair
+        override func updateLayer() { layer?.backgroundColor = Theme.scrimNS.cgColor }   // 34 % en sombre, 24 % en clair
         override func layout() {
             super.layout()
             guard let h = hole else { layer?.mask = nil; return }

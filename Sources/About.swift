@@ -13,7 +13,7 @@ enum About {
         let para = NSMutableParagraphStyle(); para.alignment = .center
         let attr = NSMutableAttributedString(string: text, attributes: [
             .font: bold ? NSFont.boldSystemFont(ofSize: size) : NSFont.systemFont(ofSize: size), .paragraphStyle: para,
-            .foregroundColor: secondary ? NSColor.secondaryLabelColor : NSColor.labelColor])
+            .foregroundColor: secondary ? Theme.text2NS : Theme.textNS])
         var from = text.startIndex
         while let r = text.range(of: "SOCiALS", range: from ..< text.endIndex) {
             let i = text.index(r.lowerBound, offsetBy: 3)

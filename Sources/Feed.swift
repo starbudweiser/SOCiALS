@@ -95,7 +95,7 @@ final class FeedBubbles: ObservableObject {
     private var closeWork: DispatchWorkItem?
 
     /// Haut de la bulle : 8 px sous les capsules de la barre d'outils.
-    private let topY = M.gap + (M.idHeight + M.barItem) / 2 + 8
+    private let topY = M.bubbleTop
 
     /// Les fenêtres filles à inclure dans une capture de la fenêtre principale (essais).
     var childPanel: NSWindow? { panel }
@@ -446,7 +446,7 @@ private struct LaterBubble: View {
             ForEach(LaterChoices.all()) { c in
                 row(c.id, L.t(c.titleKey), PeopleFormat.when(c.date)) { pick(c.date) }
             }
-            Rectangle().fill(Theme.sep).frame(height: 0.5).padding(.horizontal, 10).padding(.vertical, 5)
+            Rectangle().fill(Theme.sep).frame(height: 1).padding(.horizontal, 10).padding(.vertical, 5)
             row("pick", L.t("people.later.pick"), nil) {
                 hour = 9; minute = 0
                 picking = true
@@ -505,7 +505,7 @@ private struct MergeBubble: View {
             if let (q, a, b) = pair, let p = store.person(personID) {
                 VStack(spacing: 0) {
                     identityRow(p, a)
-                    Rectangle().fill(Theme.sep).frame(height: 0.5).padding(.leading, 48)
+                    Rectangle().fill(Theme.sep).frame(height: 1).padding(.leading, 48)
                     identityRow(q, b)
                 }
                 .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Theme.fill))
@@ -564,7 +564,7 @@ struct FeedDoneCard: View {
             ZStack {
                 Circle().stroke(Theme.accent, lineWidth: 6).frame(width: 54, height: 54)
                 Path { p in p.move(to: CGPoint(x: 24, y: 33)); p.addLine(to: CGPoint(x: 30, y: 39)); p.addLine(to: CGPoint(x: 41, y: 26)) }
-                    .stroke(Color.primary, style: StrokeStyle(lineWidth: 3.2, lineCap: .round, lineJoin: .round))
+                    .stroke(Theme.text, style: StrokeStyle(lineWidth: 3.2, lineCap: .round, lineJoin: .round))
                     .frame(width: 64, height: 64)
             }
             .frame(width: 64, height: 64)

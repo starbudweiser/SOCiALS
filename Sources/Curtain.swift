@@ -115,9 +115,9 @@ final class CurtainCenter: ObservableObject {
 // MARK: - Couleurs
 
 extension CurtainCenter {
-    /// Le voile posé sur la page floutée : `rgba(19,19,22,.38)` en sombre, `rgba(245,245,247,.42)` en clair.
+    /// Le voile posé sur la page floutée : `rgba(19,19,22,.38)` en sombre, `rgba(236,227,208,.42)` en clair.
     static let scrimNS = NSColor(name: nil) { a in
-        a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(srgbRed: 19 / 255, green: 19 / 255, blue: 22 / 255, alpha: 0.38) : NSColor(srgbRed: 245 / 255, green: 245 / 255, blue: 247 / 255, alpha: 0.42)
+        a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(srgbRed: 19 / 255, green: 19 / 255, blue: 22 / 255, alpha: 0.38) : NSColor(srgbRed: 236 / 255, green: 227 / 255, blue: 208 / 255, alpha: 0.42)
     }
     static let scrim = Color(nsColor: scrimNS)
 }
@@ -132,7 +132,7 @@ struct KeyChips: View {
                 ForEach(Array(c.symbols.enumerated()), id: \.offset) { _, s in
                     Text(s).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                         .padding(.horizontal, 7).frame(minWidth: 26).frame(height: 24)
-                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.fill2))
+                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.fill))
                 }
             }
         }
@@ -208,7 +208,7 @@ struct CurtainPanel: View {
                 }
                 .padding(.top, 10)
             }
-            Rectangle().fill(Theme.sep).frame(height: 0.5).padding(.top, 14)
+            Rectangle().fill(Theme.sep).frame(height: 1).padding(.top, 14)
             HStack(alignment: .top, spacing: 9) {
                 Image(systemName: "bell.slash").font(.system(size: 15)).foregroundStyle(Theme.text2).frame(width: 18)
                 VStack(alignment: .leading, spacing: 1) {
