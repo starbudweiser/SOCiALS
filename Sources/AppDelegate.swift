@@ -476,7 +476,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         func compose(web: NSImage?, in wv: WKWebView?) {
             let out = NSImage(size: w.frame.size, flipped: false) { rect in
                 base.draw(in: rect)
-                if let web, let wv { web.draw(in: wv.convert(wv.bounds, to: nil)) }
+                if let web, let wv {
+                    // la carte arrondit ses coins (12) : l'image de la page aussi
+                    let r = wv.convert(wv.bounds, to: nil)
+                    NSGraphicsContext.saveGraphicsState()
+                    NSBezierPath(roundedRect: r, xRadius: M.cardRadius, yRadius: M.cardRadius).addClip()
+                    web.draw(in: r)
+                    NSGraphicsContext.restoreGraphicsState()
+                }
                 for c in w.childWindows ?? [] {
                     guard let cc = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(c.windowNumber), [.boundsIgnoreFraming, .bestResolution]) else { continue }
                     NSImage(cgImage: cc, size: c.frame.size).draw(in: NSRect(x: c.frame.minX - w.frame.minX, y: c.frame.minY - w.frame.minY, width: c.frame.width, height: c.frame.height))

@@ -24,7 +24,7 @@ S=(
 )
 run() {  # run <sortie> <args…> : une instance neuve, données à part, arrêtée au bout de 40 s au plus
   local d=$(mktemp -d /tmp/claude-501/socials-doc.XXXX)
-  SOCIALS_DEMO=1 SOCIALS_DEMO_TODAY=2026-11-13 SOCIALS_DATA_DIR="$d" "$APP" --silent --appearance light --lang $L "${@:2}" >/dev/null 2>&1 &
+  SOCIALS_DEMO=1 SOCIALS_DEMO_TODAY=2026-11-13 SOCIALS_DATA_DIR="$d" "$APP" --silent --appearance light --lang $L "${@:2}" --shown --expanded --size 1080x720 >/dev/null 2>&1 &
   local p=$!; for i in {1..80}; do kill -0 $p 2>/dev/null || break; sleep 0.5; done; kill $p 2>/dev/null
   rm -rf "$d"; [[ -s "$1" ]] && echo "ok  $1:t" || echo "MANQUE $1:t"
 }

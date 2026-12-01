@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 HERE = pathlib.Path(__file__).resolve().parent
 GUIDE = HERE.parent
 ROOT = GUIDE.parent.parent
-VERSION = "1.9.0"
+VERSION = "2.1.0"
 ICON = (ROOT / "assets" / "SOCiALS_1024.png").as_uri()
 
 # ---------------------------------------------------------------- contenu
@@ -16,14 +16,14 @@ ICON = (ROOT / "assets" / "SOCiALS_1024.png").as_uri()
 FR = dict(
     lang="fr", file="SOCiALS_Guide_utilisateur_FR.pdf", title="Guide de l'utilisateur",
     sub="Toutes vos messageries et vos réseaux sociaux dans une seule fenêtre, une session séparée par compte.",
-    version=f"Version {VERSION} · novembre 2026", toc="Sommaire", page="Page",
+    version=f"Version {VERSION} · décembre 2026", toc="Sommaire", page="Page",
     sections=[
         ("Bienvenue", [
             ("p", "SOCiALS réunit WhatsApp, Messenger, Telegram, Instagram, Slack, Gmail et bien d'autres dans une seule fenêtre. "
                   "Chaque compte ouvre la page officielle du service dans sa propre session : vos identifiants et vos cookies ne passent "
                   "jamais d'un compte à l'autre, et aucun serveur tiers ne voit vos messages."),
-            ("p", "SOCiALS range votre attention : plutôt qu'une colonne d'icônes et de pastilles, il vous montre **les personnes** "
-                  "qui vous ont écrit, vous laisse choisir **quand** être prévenu, et ouvre les réseaux sur vos messages plutôt que sur le fil d'actualité."),
+            ("p", "SOCiALS vous montre **les personnes** qui vous ont écrit, vous laisse choisir **quand** être prévenu, "
+                  "et ouvre les réseaux sur vos messages. Le fil d'actualité reste fermé tant que vous ne l'ouvrez pas."),
             ("ul", ["macOS 14 ou plus récent, Mac Apple Silicon ou Intel.",
                     "SOCiALS vit dans la barre de menus ; il peut aussi s'afficher dans le Dock (Réglages › Général).",
                     "Mise à jour automatique depuis les publications officielles, signées et notarisées par Apple."]),
@@ -40,11 +40,11 @@ FR = dict(
                     "**Aide › Visite guidée de SOCiALS** (ou par le menu de l'icône de la barre de menus), et **Aide › Guide de l'utilisateur** ouvre ce guide."]),
         ]),
         ("La fenêtre", [
-            ("fig", "01_services", "La vue Services : la barre latérale à gauche, la page du service à droite, les capsules en haut."),
+            ("fig", "01_services", "La vue Services : la barre latérale à gauche, la page du service à droite, le bandeau de titre en haut."),
             ("ul", ["**Barre latérale** : le segment Personnes | Services choisit ce qu'elle montre. Elle peut se réduire en icônes "
-                    "(Réglages › Général › Barre latérale) ou se masquer (⌥⌘S).",
-                    "**Barre d'outils** : précédent, suivant et recharger, puis la capsule du service ou de la personne ouverte, "
-                    "Ne pas déranger (la lune) et **Aller à…** (⌘K).",
+                    "(Réglages › Général › Barre latérale) ou se masquer (⌥⌘S, ou le bouton du bandeau).",
+                    "**Bandeau de titre** : le nom de l'appli, le bouton de la barre latérale, précédent, suivant et recharger, le service ou la personne ouverte, la présentation, "
+                    "Ne pas déranger (la lune) et **Aller à…** (⌘K). Faites-le glisser pour déplacer la fenêtre.",
                     "**Aller à…** cherche à la fois les personnes et les services ; ⌘1 à ⌘9 ouvrent directement les neuf premiers comptes, "
                     "⌃⇥ et ⌃⇧⇥ passent au suivant ou au précédent."]),
             ("fig", "04_aller_a", "Aller à… (⌘K) : tapez quelques lettres, Entrée ouvre la conversation."),
@@ -107,13 +107,13 @@ FR = dict(
         ("Côte à côte", [
             ("p", "Plusieurs services ouverts en même temps, en colonnes au format téléphone. La barre latérale se réduit en rail pour garder les personnes sous les yeux."),
             ("fig", "15_cote_a_cote", "Quatre colonnes : la colonne de Messenger montre la personne ouverte depuis le rail."),
-            ("ul", ["Pour entrer : Présentation › Côte à côte (⌥⌘C), le bouton de présentation de la barre d'outils, "
+            ("ul", ["Pour entrer : Présentation › Côte à côte (⌥⌘C), le bouton de présentation du bandeau, "
                     "ou glissez un service de la barre latérale sur la page.",
                     "Le « + » ajoute un service à droite ; glissez l'en-tête d'une colonne pour la déplacer. Jusqu'à quatre colonnes (réglable de 2 à 4).",
                     "⌘R, ⌘[, ⌘] et le zoom agissent sur la colonne active, la dernière cliquée.",
                     "Une personne dont le service n'a pas de colonne s'ouvre dans une **colonne de passage**, à droite. "
                     "**Garder** en fait une vraie colonne ; Fait, la croix ou Échap la referment.",
-                    "Les **dispositions** retiennent les colonnes, leur ordre et leurs comptes : enregistrez-les et passez de l'une à l'autre depuis la capsule en haut à gauche."]),
+                    "Les **dispositions** retiennent les colonnes, leur ordre et leurs comptes : enregistrez-les et passez de l'une à l'autre depuis la capsule du bandeau."]),
             ("figs", [("16_passage", "La colonne de passage, posée à droite."),
                       ("17_etroite", "Fenêtre étroite : les colonnes défilent à l'horizontale.")]),
         ]),
@@ -148,24 +148,25 @@ FR = dict(
         ]),
         ("Mises à jour et aide", [
             ("ul", ["SOCiALS cherche une nouvelle version une fois par jour et vérifie sa signature avant de l'installer, jamais pendant un traitement en cours.",
-                    "Réglages › Général › Mises à jour : « Installer automatiquement » et « Rechercher maintenant ».",
+                    "Réglages › Général › Mises à jour : « Installer automatiquement » et « Rechercher ».",
                     "Une page ne répond plus : ⌘R. Un service en veille se recharge au clic, sans perdre sa session.",
                     "Pas de notification : vérifiez Réglages › Alertes, Ne pas déranger (la lune) et les réglages de notifications de macOS.",
-                    "Une connexion échoue : choisissez **Effacer les données…** dans le menu de ce compte, puis reconnectez-vous."]),
+                    "Une connexion échoue : choisissez **Effacer les données…** dans le menu de ce compte, puis reconnectez-vous.",
+                    "SOCiALS › À propos de SOCiALS : la version, la licence et un lien facultatif pour soutenir le projet."]),
         ]),
     ])
 
 EN = dict(
     lang="en", file="SOCiALS_User_Guide_EN.pdf", title="User Guide",
     sub="All your messaging apps and social networks in a single window, with a separate session for each account.",
-    version=f"Version {VERSION} · November 2026", toc="Contents", page="Page",
+    version=f"Version {VERSION} · December 2026", toc="Contents", page="Page",
     sections=[
         ("Welcome", [
             ("p", "SOCiALS brings WhatsApp, Messenger, Telegram, Instagram, Slack, Gmail and many more together in a single window. "
                   "Each account opens the service's official page in its own session: your sign-ins and cookies never move from one "
                   "account to another, and no third-party server ever sees your messages."),
-            ("p", "SOCiALS organizes your attention: instead of a column of icons and badges, it shows you **the people** who wrote to you, "
-                  "lets you choose **when** to be notified, and opens social networks on your messages rather than on the feed."),
+            ("p", "SOCiALS shows you **the people** who wrote to you, lets you choose **when** to be notified, "
+                  "and opens social networks on your messages. The feed stays closed until you open it."),
             ("ul", ["macOS 14 or later, Apple silicon or Intel Mac.",
                     "SOCiALS lives in the menu bar; it can also appear in the Dock (Settings › General).",
                     "Automatic updates from the official releases, signed and notarized by Apple."]),
@@ -182,11 +183,11 @@ EN = dict(
                     "**Help › SOCiALS Guided Tour** (or from the menu bar icon's menu); **Help › User Guide** opens this guide."]),
         ]),
         ("The window", [
-            ("fig", "01_services", "The Services view: the sidebar on the left, the service's page on the right, the capsules at the top."),
+            ("fig", "01_services", "The Services view: the sidebar on the left, the service's page on the right, the title band at the top."),
             ("ul", ["**Sidebar**: the People | Services control chooses what it shows. It can shrink to icons "
-                    "(Settings › General › Sidebar) or hide completely (⌥⌘S).",
-                    "**Toolbar**: back, forward and reload, then the capsule of the open service or person, "
-                    "Do Not Disturb (the moon) and **Go to…** (⌘K).",
+                    "(Settings › General › Sidebar) or hide completely (⌥⌘S, or the button in the band).",
+                    "**Title band**: the app's name, the sidebar button, back, forward and reload, the open service or person, the view switch, "
+                    "Do Not Disturb (the moon) and **Go to…** (⌘K). Drag it to move the window.",
                     "**Go to…** searches both people and services; ⌘1 to ⌘9 open the first nine accounts directly, "
                     "⌃⇥ and ⌃⇧⇥ move to the next or previous one."]),
             ("fig", "04_aller_a", "Go to… (⌘K): type a few letters, Return opens the conversation."),
@@ -249,13 +250,13 @@ EN = dict(
         ("Side by Side", [
             ("p", "Several services open at once, in phone-sized columns. The sidebar shrinks to a rail to keep people in sight."),
             ("fig", "15_cote_a_cote", "Four columns: the Messenger column shows the person opened from the rail."),
-            ("ul", ["To start: View › Side by Side (⌥⌘C), the presentation button in the toolbar, "
+            ("ul", ["To start: View › Side by Side (⌥⌘C), the view switch in the title band, "
                     "or drag a service from the sidebar onto the page.",
                     "“+” adds a service on the right; drag a column's header to move it. Up to four columns (adjustable from 2 to 4).",
                     "⌘R, ⌘[, ⌘] and zoom act on the active column, the last one you clicked.",
                     "A person whose service has no column opens in a **temporary column** on the right. "
                     "**Keep** turns it into a real column; Done, the cross or Esc close it.",
-                    "**Layouts** remember the columns, their order and their accounts: save them and switch between them from the capsule at the top left."]),
+                    "**Layouts** remember the columns, their order and their accounts: save them and switch between them from the capsule in the title band."]),
             ("figs", [("16_passage", "The temporary column, on the right."),
                       ("17_etroite", "Narrow window: the columns scroll sideways.")]),
         ]),
@@ -293,7 +294,8 @@ EN = dict(
                     "Settings › General › Updates: “Install automatically” and “Check now”.",
                     "A page stops responding: ⌘R. A sleeping service reloads on click, without losing its session.",
                     "No notifications: check Settings › Alerts, Do Not Disturb (the moon) and macOS notification settings.",
-                    "A sign-in fails: choose **Clear data…** in this account's menu, then sign in again."]),
+                    "A sign-in fails: choose **Clear data…** in this account's menu, then sign in again.",
+                    "SOCiALS › About SOCiALS: the version, the license and an optional link to support the project."]),
         ]),
     ])
 
@@ -351,7 +353,7 @@ def figure(lang, name, cap, cls=""):
 
 def build(d):
     L = d["lang"]
-    out = [f'<!doctype html><html lang="{L}"><head><meta charset="utf-8"><title>SOCiALS — {html.escape(d["title"])}</title><style>{CSS}</style></head><body>',
+    out = [f'<!doctype html><html lang="{L}"><head><meta charset="utf-8"><title>SOCiALS, {html.escape(d["title"])}</title><style>{CSS}</style></head><body>',
            f'<div class="cover"><img src="{ICON}"><h1>{fmt("SOCiALS")}</h1><h2>{fmt(d["title"])}</h2><p>{fmt(d["sub"])}</p><div class="v">{fmt(d["version"])}</div></div>',
            f'<div class="toc"><h2>{fmt(d["toc"])}</h2><ol>' + "".join(f"<li>{fmt(t)}</li>" for t, _ in d["sections"]) + "</ol></div>"]
     for n, (title, blocks) in enumerate(d["sections"], 1):
@@ -378,7 +380,7 @@ if __name__ == "__main__":
             src.write_text(build(d))
             pg.goto(src.as_uri()); pg.wait_for_load_state("networkidle")
             foot = (f'<div style="width:100%;font-size:8px;color:#86868b;padding:0 17mm;display:flex;justify-content:space-between;'
-                    f'font-family:-apple-system,sans-serif;"><span>SOCiALS — {html.escape(d["title"])}</span>'
+                    f'font-family:-apple-system,sans-serif;"><span>SOCiALS · {html.escape(d["title"])}</span>'
                     f'<span>{d["page"]} <span class="pageNumber"></span> / <span class="totalPages"></span></span></div>')
             pg.pdf(path=str(GUIDE / d["file"]), format="A4", print_background=True, display_header_footer=True,
                    header_template="<span></span>", footer_template=foot,

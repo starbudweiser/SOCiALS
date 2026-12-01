@@ -2,7 +2,7 @@
 
 ## Guide utilisateur
 
-Guide de l'utilisateur en français et en anglais, avec les captures de l'appli (version 1.8.0).
+Guide de l'utilisateur en français et en anglais, avec les captures de l'appli (version 2.1.0).
 
 - `SOCiALS_Guide_utilisateur_FR.pdf` et `SOCiALS_User_Guide_EN.pdf` : 15 pages chacun.
 - `captures/fr`, `captures/en` : les écrans réels, pris par l'édition DEV en démonstration, en silence, thème clair.
@@ -25,7 +25,7 @@ python3 "Documentation/Guide utilisateur/source/gen_guide.py"
 
 ## Visite guidée
 
-La visite intégrée à l'appli (menu Aide). Elle est au stade des maquettes, à valider avant le codage.
+La visite intégrée à l'appli (menu Aide), codée depuis la 1.9.0.
 
 - `SOCiALS_Visite_guidee_maquettes.pdf` : maquettes T1 à T4 en sombre et en clair, décisions, les huit étapes, textes en quatre langues.
 - Source des maquettes : canevas « SOCiALS — Refonte », page 8 ; générateur `maquettes/refonte/outils/gen_visite.py`.
