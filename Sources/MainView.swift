@@ -1206,7 +1206,7 @@ final class WebHostView: NSView {
         let group = DispatchGroup()
         for (cv, wv) in targets {
             group.enter()
-            wv.takeSnapshot(with: nil) { img, _ in
+            wv.takeSnapshot(with: Capture.web(wv)) { img, _ in
                 if let img {
                     let iv = NSImageView(frame: wv.frame)
                     iv.image = img; iv.imageScaling = .scaleAxesIndependently

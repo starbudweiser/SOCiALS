@@ -4,6 +4,7 @@
 cd "${0:A:h}/../../.."
 APP="$PWD/SOCiALS DEV.app/Contents/MacOS/SOCiALS"
 OUT="$PWD/Documentation/Guide utilisateur/captures"
+export SOCIALS_CAPTURE_SCALE=${SOCIALS_CAPTURE_SCALE:-2}   # captures Retina (2×), même sur un écran 1×
 typeset -A S
 S=(
   01_services ""

@@ -465,11 +465,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     /// Image de la fenêtre sans la mettre au premier plan : la vue WebKit, qui ne se dessine pas hors écran, est ajoutée par son propre instantané.
     private func snapshot(_ w: NSWindow?, to path: String?, then done: @escaping () -> Void) {
-        guard let w, let path,
-              let cg = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(w.windowNumber), [.boundsIgnoreFraming, .bestResolution]) else { done(); return }
-        let base = NSImage(cgImage: cg, size: w.frame.size)
+        guard let w, let path, let base = Capture.image(of: w) else { done(); return }
         func write(_ img: NSImage) {
-            if let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) { try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path)) }
+            Capture.write(img, to: path)
             done()
         }
         // les bulles ancrées sont des fenêtres filles : elles s'ajoutent par-dessus, chacune par sa propre image
@@ -485,8 +483,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                     NSGraphicsContext.restoreGraphicsState()
                 }
                 for c in w.childWindows ?? [] {
-                    guard let cc = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(c.windowNumber), [.boundsIgnoreFraming, .bestResolution]) else { continue }
-                    NSImage(cgImage: cc, size: c.frame.size).draw(in: NSRect(x: c.frame.minX - w.frame.minX, y: c.frame.minY - w.frame.minY, width: c.frame.width, height: c.frame.height))
+                    guard let cc = Capture.image(of: c) else { continue }
+                    cc.draw(in: NSRect(x: c.frame.minX - w.frame.minX, y: c.frame.minY - w.frame.minY, width: c.frame.width, height: c.frame.height))
                 }
                 return true
             }
@@ -496,14 +494,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         // entière est prise : fondus, ombre du passage, boutons et en-têtes restent à leur place
         if let host = WebHostView.current, host.window === w, ColumnsCenter.shared.on || host.dropActive, !CurtainCenter.shared.drawn, !AppModel.shared.showAdd {
             host.freezeColumns { thaw in
-                guard let cg2 = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(w.windowNumber), [.boundsIgnoreFraming, .bestResolution]) else { thaw(); done(); return }
-                let frozen = NSImage(cgImage: cg2, size: w.frame.size)
+                guard let frozen = Capture.image(of: w) else { thaw(); done(); return }
                 thaw()
                 let out = NSImage(size: w.frame.size, flipped: false) { rect in
                     frozen.draw(in: rect)
                     for c in w.childWindows ?? [] {
-                        guard let cc = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(c.windowNumber), [.boundsIgnoreFraming, .bestResolution]) else { continue }
-                        NSImage(cgImage: cc, size: c.frame.size).draw(in: NSRect(x: c.frame.minX - w.frame.minX, y: c.frame.minY - w.frame.minY, width: c.frame.width, height: c.frame.height))
+                        guard let cc = Capture.image(of: c) else { continue }
+                        cc.draw(in: NSRect(x: c.frame.minX - w.frame.minX, y: c.frame.minY - w.frame.minY, width: c.frame.width, height: c.frame.height))
                     }
                     return true
                 }
@@ -513,7 +510,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         guard let wv = AppModel.shared.selected?.webView, wv.window === w, !wv.isHidden, !AppModel.shared.showAdd, AppModel.shared.railTip == nil,
               FeedCenter.shared.veil == nil, !CurtainCenter.shared.drawn else { compose(web: nil, in: nil); return }
-        wv.takeSnapshot(with: nil) { snap, _ in compose(web: snap, in: wv) }
+        wv.takeSnapshot(with: Capture.web(wv)) { snap, _ in compose(web: snap, in: wv) }
     }
 
     // MARK: menus

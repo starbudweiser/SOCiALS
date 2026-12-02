@@ -994,10 +994,9 @@ extension Glance {
 
     /// `--capture-glance fichier.png` : image du panneau seul (et de ses fenêtres filles), la page ajoutée par son propre instantané.
     func capture(to path: String, then done: @escaping () -> Void) {
-        guard let p = panel, let cg = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(p.windowNumber), [.boundsIgnoreFraming, .bestResolution]) else { print("capture-glance : pas de panneau"); done(); return }
-        let base = NSImage(cgImage: cg, size: p.frame.size)
+        guard let p = panel, let base = Capture.image(of: p) else { print("capture-glance : pas de panneau"); done(); return }
         func write(_ img: NSImage) {
-            if let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) { try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path)) }
+            Capture.write(img, to: path)
             done()
         }
         func compose(web: NSImage?, in wv: WKWebView?) {
@@ -1005,14 +1004,14 @@ extension Glance {
                 base.draw(in: rect)
                 if let web, let wv { web.draw(in: wv.convert(wv.bounds, to: nil)) }
                 for c in p.childWindows ?? [] {
-                    guard let cc = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(c.windowNumber), [.boundsIgnoreFraming, .bestResolution]) else { continue }
-                    NSImage(cgImage: cc, size: c.frame.size).draw(in: NSRect(x: c.frame.minX - p.frame.minX, y: c.frame.minY - p.frame.minY, width: c.frame.width, height: c.frame.height))
+                    guard let cc = Capture.image(of: c) else { continue }
+                    cc.draw(in: NSRect(x: c.frame.minX - p.frame.minX, y: c.frame.minY - p.frame.minY, width: c.frame.width, height: c.frame.height))
                 }
                 return true
             }
             write(out)
         }
-        if let wv = pageView, wv.window === p { wv.takeSnapshot(with: nil) { snap, _ in compose(web: snap, in: wv) } } else { compose(web: nil, in: nil) }
+        if let wv = pageView, wv.window === p { wv.takeSnapshot(with: Capture.web(wv)) { snap, _ in compose(web: snap, in: wv) } } else { compose(web: nil, in: nil) }
     }
 
     /// `--glance-cycle N` : ouvre puis ferme le coup d'œil N fois ; la vue web doit revenir dans la fenêtre, à la bonne taille, sans que la page
