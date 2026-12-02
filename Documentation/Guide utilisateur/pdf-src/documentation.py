@@ -1,44 +1,26 @@
-"""SOCiALS : guide d'utilisation (FR | EN) au modèle des PDF de mSLICE. Captures sombres : captures.sh ; illustrations : ../art."""
-from lib import *
+"""SOCiALS : guide de l'utilisateur (FR | EN) au modèle commun de Socle. Captures sombres : ../source/captures.sh ; illustrations : ../art."""
+from socle_pdf import *
 
-VERSION = "2.1"
-
-
-def cap(name, lang): return f"../captures/{lang}/{name}.png"
-
-
-def shot(name, c, width=None):
-    return fig((img(cap(name, "fr")), img(cap(name, "en"))), c, shot=True, width=width)
+VERSION = APP["version"]
 
 
 def sideby(name, fr, en, w="62mm"):
-    def g(l, t): return f'<div style="display:flex;gap:6mm;align-items:flex-start"><div class="shot" style="width:{w};flex:none"><img src="{cap(name, l)}"></div><div style="flex:1">{t}</div></div>'
-    return bi2(g("fr", fr), g("en", en))
+    return shot_side(name, fr, en, w)
 
 
 def h4s(items, i): return "".join(f"<h4{' style=margin-top:0' if n == 0 else ''}>{a[i]}</h4><p>{b[i]}</p>" for n, (a, b) in enumerate(items))
 
 
-d = Doc("documentation", "Documentation", ("Guide de l'utilisateur", "User guide"), "../art/cover.jpg", version=VERSION, date=("1er décembre 2026", "December 1, 2026"))
+d = Doc("documentation", ("Guide de l'utilisateur", "User guide"), "cover-documentation.jpg")
 d.cover(("Toutes vos messageries et vos réseaux sociaux dans une seule fenêtre, une session séparée par compte.",
          "All your messaging apps and social networks in one window, with a separate session for each account."))
-TOC = [("1", ("Prise en main", "Getting started")), ("2", ("Les gens d'abord", "People first")), ("3", ("Sans fil d'actualité", "No feed")), ("4", ("Le calme", "Calm")),
-       ("5", ("Coup d'œil", "Glance")), ("6", ("Verrou et rideau", "Lock and curtain")), ("7", ("Côte à côte", "Side by Side")), ("8", ("Réglages et raccourcis", "Settings and shortcuts")),
-       ("9", ("Aide, données et soutien", "Help, data and support"))]
-PAGES = {"1": 3, "2": 9, "3": 12, "4": 16, "5": 20, "6": 22, "7": 25, "8": 29, "9": 33}
-d.toc([(n, t, str(PAGES[n])) for n, t in TOC])
-started = {}
-
-
-def begin(n): started[n] = d.n + 1
-
+d.toc()
 
 # 1 ------------------------------------------------------------------------------------------------------------------
-begin("1")
 d.opener("1", ("Prise en main", "Getting started"),
          ("SOCiALS réunit WhatsApp, Messenger, Telegram, Instagram, Slack, Gmail et bien d'autres. Chaque compte ouvre la page officielle du service dans sa propre session.",
           "SOCiALS brings WhatsApp, Messenger, Telegram, Instagram, Slack, Gmail and many more together. Each account opens the service's official page in its own session."),
-         "../art/start.jpg", ("Démarrer", "Start"))
+         "start.jpg", ("Démarrer", "Start"))
 d.add(title(("Installation", "Installation"), ("Quatre gestes", "Four steps")) +
       cards([("1 · Télécharger", "Prenez <code>SOCiALS.zip</code> de la dernière version sur GitHub (page « Releases »).", "1 · Download", "Take <code>SOCiALS.zip</code> from the latest release on GitHub (“Releases” page)."),
              ("2 · Installer", "Décompressez, puis glissez <b>SOCiALS.app</b> dans Applications.", "2 · Install", "Unzip, then drag <b>SOCiALS.app</b> into Applications."),
@@ -72,10 +54,9 @@ zones = [("<b>Bandeau de titre</b>, glissez-le pour déplacer la fenêtre", "<b>
          ("<b>Personnes | Services</b> et la liste", "<b>People | Services</b> and the list"),
          ("<b>Fil aujourd'hui</b>, le temps utilisé", "<b>Feed today</b>, time used"),
          ("<b>Ajouter un service</b> et réglages", "<b>Add a service</b> and settings")]
-marks = [(20.5, 3.6), (27.5, 3.6), (34, 3.6), (50, 3.6), (79.5, 3.6), (93, 3.6), (15, 17.8), (21, 83), (22, 94.6)]
+marks = [(20.5, 3.6), (27.5, 3.6), (34, 3.6), (63.5, 3.6), (79.5, 3.6), (93, 3.6), (15, 17.8), (27.5, 83.5), (30, 94.6)]
 d.add(title(("Fenêtre", "Window"), ("Une fenêtre, neuf zones", "One window, nine zones")) +
-      f'<div style="display:grid;grid-template-columns:170mm 1fr;gap:8mm"><div>{marked(cap("01_services", "fr"), marks)}<figcaption style="margin-top:6px">La vue Services en thème sombre (interface française). / The Services view, dark theme (French interface).</figcaption></div>'
-      f'<ol class="legend">' + "".join(f'<li>{a}<br><span style="color:#5f594d">{b}</span></li>' for a, b in zones) + "</ol></div>",
+      shot_marked("01_services", marks, zones),
       ("Fenêtre", "Window"))
 d.add(title(("Naviguer", "Getting around"), ("Aller à une personne", "Going to a person")) +
       shot("04_aller_a", ("Aller à… : quelques lettres, puis Entrée.", "Go to…: a few letters, then Return.")) +
@@ -86,11 +67,10 @@ d.add(title(("Naviguer", "Getting around"), ("Aller à une personne", "Going to 
       ("Fenêtre", "Window"))
 
 # 2 ------------------------------------------------------------------------------------------------------------------
-begin("2")
 d.opener("2", ("Les gens d'abord", "People first"),
          ("La vue Personnes se construit avec les notifications de vos services. Chaque personne n'y apparaît qu'une fois, même si elle vous écrit sur plusieurs services.",
           "The People view is built from your services' notifications. Each person appears once, even when they write to you on several services."),
-         "../art/people.jpg", ("Personnes", "People"), right=True)
+         "people.jpg", ("Personnes", "People"), right=True)
 d.add(title(("Personnes", "People"), ("Qui vous attend", "Who is waiting")) +
       shot("02_personnes", ("Vous attendent, Plus tard, Récemment.", "Waiting for you, Later, Recent.")) +
       bullets([("<b>Vous attendent</b> : un clic ouvre la conversation dans le bon service, au bon endroit.", "<b>Waiting for you</b>: a click opens the conversation in the right service, at the right place."),
@@ -105,11 +85,10 @@ d.add(title(("Ranger", "Sorting"), ("Plus tard, ou fait", "Later, or done")) +
       ("Personnes", "People"))
 
 # 3 ------------------------------------------------------------------------------------------------------------------
-begin("3")
 d.opener("3", ("Sans fil d'actualité", "No feed"),
          ("Les réseaux sociaux s'ouvrent sur vos messages. Le fil reste fermé, sauf si vous l'ouvrez pour un temps choisi.",
           "Social networks open on your messages. The feed stays closed unless you open it for a set time."),
-         "../art/feed.jpg", ("Équilibre", "Balance"))
+         "feed.jpg", ("Équilibre", "Balance"))
 d.add(title(("Fil minuté", "Timed feed"), ("Ouvrir le fil dix minutes", "Ten minutes of feed")) +
       shot("07_fil_choix", ("Le choix de la durée.", "Choosing a duration.")) +
       steps([("Cliquez sur <b>Fil</b> dans le bandeau.", "Click <b>Feed</b> in the title band."),
@@ -130,11 +109,10 @@ d.add(title(("Régler", "Adjusting"), ("Un mode par réseau", "One mode per netw
       ("Équilibre", "Balance"))
 
 # 4 ------------------------------------------------------------------------------------------------------------------
-begin("4")
 d.opener("4", ("Le calme", "Calm"),
          ("Soyez prévenu tout de suite, ou par moments : les messages attendent alors un résumé aux heures que vous fixez.",
           "Be notified right away, or at set times: messages then wait for a summary at the hours you pick."),
-         "../art/calm.jpg", ("Le calme", "Calm"), right=True)
+         "calm.jpg", ("Le calme", "Calm"), right=True)
 d.add(title(("Par moments", "At set times"), ("La journée", "The day")) +
       shot("09_calme_avant", ("La frise de la journée et le prochain résumé.", "The day's timeline and the next summary.")) +
       text("Entre deux résumés, rien ne vous interrompt, sauf vos proches. La frise montre ce qui attend et l'heure de la prochaine livraison ; <b>Voir maintenant</b> l'ouvre tout de suite.",
@@ -154,11 +132,10 @@ CALM = [(("Proches", "Close contacts"), ("« Toujours me prévenir » : ils pass
 d.add(title(("Régler", "Adjusting"), ("Qui passe toujours", "Who always gets through")) + sideby("22_reglages_2", h4s(CALM, 0), h4s(CALM, 1), "66mm"), ("Le calme", "Calm"))
 
 # 5 ------------------------------------------------------------------------------------------------------------------
-begin("5")
 d.opener("5", ("Coup d'œil", "Glance"),
          ("L'icône de la barre de menus montre les visages de ceux qui vous attendent. Un clic, ou ⌥⌘Espace depuis n'importe quelle application : vous répondez sans quitter ce que vous faites.",
           "The menu bar icon shows the faces of the people waiting for you. One click, or ⌥⌘Space from any app: you reply without leaving what you are doing."),
-         "../art/glance.jpg", ("Coup d'œil", "Glance"))
+         "glance.jpg", ("Coup d'œil", "Glance"))
 d.add(title(("Répondre", "Replying"), ("La liste, puis la page", "The list, then the page")) +
       shot("11_coup_doeil", ("La liste à gauche, la page officielle du service à droite.", "The list on the left, the service's official page on the right."), "96mm") +
       bullets([("<b>Plus tard</b> et <b>Fait</b> rangent la personne ; la suivante s'affiche.", "<b>Later</b> and <b>Done</b> set the person aside; the next one appears."),
@@ -168,11 +145,10 @@ d.add(title(("Répondre", "Replying"), ("La liste, puis la page", "The list, the
       ("Coup d'œil", "Glance"))
 
 # 6 ------------------------------------------------------------------------------------------------------------------
-begin("6")
 d.opener("6", ("Verrou et rideau", "Lock and curtain"),
          ("Le verrou protège un compte par Touch ID. Le rideau voile d'un coup toutes les conversations.",
           "The lock protects an account with Touch ID. The curtain veils every conversation at once."),
-         "../art/lock.jpg", ("Vie privée", "Privacy"), right=True)
+         "lock.jpg", ("Vie privée", "Privacy"), right=True)
 d.add(title(("Verrou", "Lock"), ("Un compte sous Touch ID", "An account behind Touch ID")) +
       shot("13_verrou", ("Un compte fermé cache sa page, ses textes et ses images, même dans la liste et les notifications.", "A locked account hides its page, texts and pictures, even in the list and in notifications.")) +
       bullets([("Il se referme après 5 minutes d'inactivité (réglable), à la veille et au verrouillage du Mac. <kbd>⌥⌘L</kbd> referme tout.", "It locks again after 5 minutes of inactivity (adjustable), when the Mac sleeps and when it locks. <kbd>⌥⌘L</kbd> locks everything."),
@@ -187,11 +163,10 @@ d.add(title(("Rideau", "Curtain"), ("Tirer le rideau", "Drawing the curtain")) +
       ("Vie privée", "Privacy"))
 
 # 7 ------------------------------------------------------------------------------------------------------------------
-begin("7")
 d.opener("7", ("Côte à côte", "Side by Side"),
          ("Plusieurs services ouverts en même temps, en colonnes au format téléphone. La barre latérale se réduit en rail pour garder les personnes sous les yeux.",
           "Several services open at once, in phone-sized columns. The sidebar shrinks to a rail to keep people in sight."),
-         "../art/columns.jpg", ("Colonnes", "Columns"))
+         "columns.jpg", ("Colonnes", "Columns"))
 d.add(title(("Colonnes", "Columns"), ("Jusqu'à quatre colonnes", "Up to four columns")) +
       shot("15_cote_a_cote", ("La colonne de Messenger montre la personne ouverte depuis le rail.", "The Messenger column shows the person opened from the rail.")) +
       bullets([("Pour entrer : <kbd>⌥⌘C</kbd>, le bouton du bandeau, ou glissez un service sur la page.", "To start: <kbd>⌥⌘C</kbd>, the button in the title band, or drag a service onto the page."),
@@ -210,7 +185,7 @@ d.add(title(("Colonnes", "Columns"), ("Fenêtre étroite et dispositions", "Narr
       ("Colonnes", "Columns"))
 
 # 8 ------------------------------------------------------------------------------------------------------------------
-begin("8")
+d.chapter("8", ("Réglages et raccourcis", "Settings and shortcuts"))
 d.add(title(("Réglages", "Settings"), ("Huit onglets", "Eight tabs")) +
       table((["Onglet", "Contenu"], ["Tab", "Content"]),
             [(["Général", "Présence, icône, coup d'œil, ouverture de session, vue de départ, barre latérale, langue, mises à jour"], ["General", "Presence, icon, glance, open at login, start view, sidebar, language, updates"]),
@@ -242,7 +217,7 @@ d.add(title(("Raccourcis", "Shortcuts"), ("Tout au clavier", "All on the keyboar
       ("Raccourcis", "Shortcuts"))
 
 # 9 ------------------------------------------------------------------------------------------------------------------
-begin("9")
+d.chapter("9", ("Aide, données et soutien", "Help, data and support"))
 d.add(title(("Dépannage", "Troubleshooting"), ("Questions fréquentes", "Frequent questions")) +
       table((["Question", "Réponse"], ["Question", "Answer"]),
             [(["Une page ne répond plus.", "<kbd>⌘R</kbd>. Un service en veille se recharge au clic, sans perdre sa session."], ["A page stops responding.", "<kbd>⌘R</kbd>. A sleeping service reloads on click and keeps its session."]),
@@ -260,8 +235,3 @@ d.add(title(("Licence et soutien", "Licence and support"), ("Libre et gratuit", 
       note(("<b>♥ Soutenir le projet</b> : facultatif, aucune fonction bloquée. Le lien est en bas de la fenêtre « À propos » : github.com/sponsors/starbudweiser.", "<b>♥ Support the project</b>: optional, no feature locked. The link is at the bottom of the “About” window: github.com/sponsors/starbudweiser.")) +
       stats([("8", ("onglets de réglages", "settings tabs")), ("4", ("langues", "languages")), ("0", ("serveur intermédiaire", "intermediate servers")), (VERSION, ("version décrite ici", "version described here"))]),
       ("Licence", "Licence"))
-
-if __name__ == "__main__":
-    bad = {n: (PAGES[n], p) for n, p in started.items() if PAGES[n] != p}
-    if bad: print("sommaire à corriger :", bad)
-    print(d.to_pdf(os.path.join(HERE, "..")), d.n, "pages")

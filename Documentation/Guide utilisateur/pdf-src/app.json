@@ -1,0 +1,15 @@
+{
+  "nom": "SOCiALS",
+  "lettre": 3,
+  "accent": "#5b4be0",
+  "version": "2.1.1",
+  "date": ["2 décembre 2026", "December 2, 2026"],
+  "collection": "DESKTOP MAC TOOLKIT",
+  "auteurs": "Starbudweiser & Claude Code (Anthropic)",
+  "licence": "MIT",
+  "depot": "github.com/starbudweiser/SOCiALS",
+  "icone": "../../../assets/SOCiALS_1024.png",
+  "img": "../img",
+  "sortie": "..",
+  "documents": ["documentation"]
+}
