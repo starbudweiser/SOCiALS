@@ -5,6 +5,8 @@
 Guide bilingue (français à gauche, anglais à droite), A4 paysage, au modèle des PDF de mSLICE, avec les captures de l'appli en thème sombre (version 2.1).
 
 - `SOCiALS-documentation-FR-EN.pdf` : le guide, livré dans l'appli.
+- `SOCiALS-conception-FR-EN.pdf` : la conception (architecture, sessions, pont de notifications, personnes et calme, design, livraison).
+- `SOCiALS-interface-FR-EN.pdf` : l'interface, écran par écran (fenêtres, réglages, menus).
 - `captures/fr`, `captures/en` : les écrans réels, pris par l'édition DEV en démonstration, en silence, thème sombre.
 - `art` : les illustrations (FLUX 3 Klein en local).
 - `source/captures.sh` : refait les captures (après `DEV=1 ./build_app.sh`).
