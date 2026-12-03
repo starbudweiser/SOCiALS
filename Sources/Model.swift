@@ -79,6 +79,8 @@ final class AppModel: ObservableObject {
     var lastServiceID: UUID?
 
     var mainWindowVisible: Bool { Presence.shared.mainWindow?.isVisible ?? false }
+    /// La fenêtre est réellement visible (ni fermée, ni cachée, ni recouverte entièrement, ni écran éteint).
+    var mainWindowOnScreen: Bool { guard let w = Presence.shared.mainWindow, w.isVisible else { return false }; return w.occlusionState.contains(.visible) }
     var selected: ServiceSession? { selectedID.flatMap { sessions[$0] } }
     /// Pastille du Dock et de la barre de menus : en mode Par moments, les personnes de « Vous attendent » ; sinon la somme des non-lus des pages.
     var badgeCount: Int { CalmPrefs.mode == .moments ? PeopleStore.shared.waiting.count : totalUnread }
@@ -158,6 +160,29 @@ final class AppModel: ObservableObject {
         }
         timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
         recount()
+        // retour devant la fenêtre (appli réactivée, fenêtre clé ou désiconifiée, Mac réveillé) : la page montrée, endormie entre-temps, se réveille
+        let nc = NotificationCenter.default
+        for n in [NSApplication.didBecomeActiveNotification, NSWindow.didBecomeKeyNotification, NSWindow.didDeminiaturizeNotification, NSWindow.didChangeOcclusionStateNotification] {
+            nc.addObserver(forName: n, object: nil, queue: .main) { [weak self] note in
+                MainActor.assumeIsolated {
+                    if let w = note.object as? NSWindow, w !== Presence.shared.mainWindow { return }
+                    self?.wakeShown()
+                }
+            }
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MainActor.assumeIsolated { self?.wakeShown() } }
+        }
+    }
+
+    /// Réveille ce que la fenêtre montre (le compte choisi et les colonnes), si elle est visible.
+    func wakeShown() {
+        guard mainWindowVisible else { return }
+        for id in ColumnsCenter.shared.visibleIDs.union(selectedID.map { [$0] } ?? []) {
+            guard let s = sessions[id], !s.isLoaded else { continue }
+            s.lastActive = Date()
+            s.wake()
+        }
     }
 
     func scheduleSave() {
@@ -322,7 +347,7 @@ final class AppModel: ObservableObject {
         let keep = defaults.bool(forKey: "keepAwake")
         let shown = ColumnsCenter.shared.visibleIDs          // les colonnes et le passage comptent comme le compte choisi
         for s in sessions.values where s.isLoaded {
-            if s.id == selectedID || shown.contains(s.id), mainWindowVisible, NSApp.isActive { s.lastActive = Date(); continue }
+            if s.id == selectedID || shown.contains(s.id), mainWindowOnScreen { s.lastActive = Date(); continue }          // une page à l'écran ne s'endort jamais, même appli inactive
             if Glance.shared.lent.contains(s.id) { s.lastActive = Date(); continue }          // prêtée au coup d'œil : ne s'endort jamais
             if keep, s.account.wantsNotifications, s.account.notifications { continue }
             if Date().timeIntervalSince(s.lastActive) > limit { s.hibernate() }

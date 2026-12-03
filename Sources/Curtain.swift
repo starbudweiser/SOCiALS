@@ -32,6 +32,7 @@ final class CurtainCenter: ObservableObject {
     }
     private var known = Screens.current()
     private var wakeAt = Date.distantPast
+    private var asleep = false
     private var lifting = false
 
     private init() {
@@ -73,6 +74,7 @@ final class CurtainCenter: ObservableObject {
         guard drawn else { return }
         drawn = false
         changed()
+        AppModel.shared.wakeShown()                          // la page endormie derrière le rideau se réveille
     }
 
     func toggle() { if drawn { lift() } else { draw() } }
@@ -90,23 +92,37 @@ final class CurtainCenter: ObservableObject {
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.screensChanged(Screens.current()) }
         }
-        // au réveil, les écrans changent de paramètres : rien ne se tire dans les 5 s qui suivent
+        // pendant la veille et au réveil, les écrans disparaissent puis reviennent (un écran externe peut mettre de longues secondes) :
+        // rien ne se tire pendant la veille ni dans les 30 s qui suivent, puis la configuration retrouvée devient la référence
         let ws = NSWorkspace.shared.notificationCenter
+        for n in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification] {
+            ws.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.asleep = true } }
+        }
         for n in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {
-            ws.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.wakeAt = Date() } }
+            ws.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.woke() } }
         }
     }
+
+    private func woke() {
+        asleep = false
+        wakeAt = Date()
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.wakeGrace + 1) { [weak self] in
+            MainActor.assumeIsolated { if let self, !self.asleep { self.known = Screens.current() } }
+        }
+    }
+
+    static let wakeGrace: TimeInterval = 30
 
     /// Un écran de plus, ou un écran qui entre dans un groupe de recopie : le rideau se tire (si le réglage est allumé).
     func screensChanged(_ now: Screens) {
         let before = known
         known = now
-        guard Date().timeIntervalSince(wakeAt) >= 5 else { return }
+        guard !asleep, Date().timeIntervalSince(wakeAt) >= Self.wakeGrace else { return }
         if auto, now.count > before.count || now.mirrored > before.mirrored { draw() }
     }
 
-    /// Essai : le Mac se réveille (les changements d'écran des 5 s suivantes sont ignorés).
-    func simulateWake() { wakeAt = Date() }
+    /// Essai : le Mac se réveille (les changements d'écran des 30 s suivantes sont ignorés).
+    func simulateWake() { asleep = false; wakeAt = Date() }
 
     /// Essai : un écran branché.
     func simulateScreenAdded() { screensChanged(Screens(count: known.count + 1, mirrored: known.mirrored)) }

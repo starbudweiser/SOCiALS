@@ -446,6 +446,8 @@ extension LockCenter {
         case "screen": CurtainCenter.shared.simulateScreenAdded()
         case "wake": CurtainCenter.shared.simulateWake()
         case "lift": CurtainCenter.shared.lift()
+        case "hibernate": m.selected?.hibernate()            // la page choisie s'endort (veille pendant l'absence)
+        case "return": m.wakeShown()                         // retour devant la fenêtre
         case "select": if let t = target { m.select(t.id, launch: true) }
         case "deliver": CalmPrefs.mode = .moments; PeopleStore.shared.deliverNow()
         case "dumpdisk": print(PeopleStore.shared.demoDiskCheck())
@@ -462,7 +464,7 @@ extension LockCenter {
         let opened = prot.filter { open.contains($0.id) }.map { name($0.id) }
         let closed = prot.filter { !open.contains($0.id) }.map { name($0.id) }
         let visible = m.selectedID.map { isLocked($0) ? "plaque" : "page" } ?? "-"
-        print("lock : \(after) → protégés \(prot.count) · ouverts [\(opened.joined(separator: ", "))] · fermés [\(closed.joined(separator: ", "))] · délai \(delay) min · rideau \(CurtainCenter.shared.drawn ? "tiré" : "levé") · fenêtre : \(visible)")
+        print("lock : \(after) → protégés \(prot.count) · ouverts [\(opened.joined(separator: ", "))] · fermés [\(closed.joined(separator: ", "))] · délai \(delay) min · rideau \(CurtainCenter.shared.drawn ? "tiré" : "levé") · fenêtre : \(visible) · page choisie \(m.selected?.isLoaded == true ? "éveillée" : "endormie")")
         fflush(stdout)
     }
 

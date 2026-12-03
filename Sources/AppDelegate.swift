@@ -64,7 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let wantsCapture = arg("--capture") != nil || arg("--capture-settings") != nil || arg("--capture-about") != nil || arg("--hittest") != nil
             || arg("--capture-glance") != nil || arg("--menu-icon-capture") != nil || arg("--capture-tour-bubble") != nil
         if wantsCapture { runCaptures() }
-        else if silent, DemoMode.enabled, arg("--columns-act") != nil || args.contains("--dump-menus") || DemoMode.tourList || DemoMode.tourOffer != nil { openMainWindow() }          // essais du côte à côte : la fenêtre, derrière les autres
+        else if silent, DemoMode.enabled, arg("--columns-act") != nil || arg("--lock-act")?.contains("return") == true || args.contains("--dump-menus") || DemoMode.tourList || DemoMode.tourOffer != nil { openMainWindow() }          // essais du côte à côte : la fenêtre, derrière les autres
         else if !silent && !launchedAsLoginItem { openMainWindow() }
     }
 
