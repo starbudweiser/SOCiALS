@@ -15,7 +15,7 @@ DEST="${SOCIALS_INSTALL_DIR:-$HOME/Applications/Applications Personnelles}"
 
 # fichiers communs : Socle et mise à jour automatique, recopiés à chaque build
 [ -f "$TOOLS/DESIGN/Socle/swift/Socle.swift" ] && cp "$TOOLS/DESIGN/Socle/swift/Socle.swift" Sources/Socle.swift
-for f in Updater.swift UpdaterView.swift; do [ -f "$TOOLS/MAC/_tools/shared/$f" ] && cp "$TOOLS/MAC/_tools/shared/$f" Sources/$f; done
+for f in Updater.swift UpdaterView.swift; do [ -f "/Volumes/OWC 6To/TAF/DEV/_TOOLS/shared/$f" ] && cp "/Volumes/OWC 6To/TAF/DEV/_TOOLS/shared/$f" Sources/$f; done
 [ -f assets/SOCiALS.icns ] || ./assets/make_icon.sh
 
 rm -rf "$APP" build
@@ -38,7 +38,7 @@ for g in "Documentation/Guide utilisateur/SOCiALS-documentation-FR-EN.pdf"; do
 done
 rm -rf build
 
-SIGN="$TOOLS/MAC/_tools/sign_app.sh"
+SIGN="/Volumes/OWC 6To/TAF/DEV/_TOOLS/sign_app.sh"
 if [ -x "$SIGN" ]; then "$SIGN" "$APP"; else codesign --force --deep -s - "$APP"; fi
 echo "OK : $APP"
 
