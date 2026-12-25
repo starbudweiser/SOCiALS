@@ -7,6 +7,8 @@ Guide bilingue (français à gauche, anglais à droite), A4 paysage, au modèle 
 - `SOCiALS-documentation-FR-EN.pdf` : le guide, livré dans l'appli.
 - `SOCiALS-conception-FR-EN.pdf` : la conception (architecture, sessions, pont de notifications, personnes et calme, design, livraison).
 - `SOCiALS-interface-FR-EN.pdf` : l'interface, écran par écran (fenêtres, réglages, menus).
+- `SOCiALS-presentation-FR-EN.pdf` : la présentation courte de l'appli (`pdf-src/presentation.py`).
+- `../GUIDE_UTILISATEUR.md` et `../USER_GUIDE_EN.md` : le guide en texte, français et anglais.
 - `captures/fr`, `captures/en` : les écrans réels, pris par l'édition DEV en démonstration, en silence, thème sombre.
 - `art` : les illustrations (FLUX 3 Klein en local).
 - `source/captures.sh` : refait les captures (après `DEV=1 ./build_app.sh`).

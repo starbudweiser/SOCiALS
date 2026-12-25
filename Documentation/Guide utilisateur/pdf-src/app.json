@@ -11,5 +11,5 @@
   "icone": "../../../assets/SOCiALS_1024.png",
   "img": "../img",
   "sortie": "..",
-  "documents": ["documentation", "conception", "interface"]
+  "documents": ["documentation", "conception", "interface", "presentation"]
 }
