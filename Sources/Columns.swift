@@ -23,7 +23,7 @@ final class ColumnsVisibility: ObservableObject {
 /// Une personne sans colonne s'ouvre dans une colonne de passage, ou fait sortir du côte à côte.
 enum ColumnsPersonOpens: String { case passing, single }
 
-/// Les préférences du côte à côte. En démonstration, rien n'est écrit dans les préférences de Stéphan : un dictionnaire en mémoire les remplace
+/// Les préférences du côte à côte. En démonstration, rien n'est écrit dans les préférences de l'auteur : un dictionnaire en mémoire les remplace
 /// (il se relit avec l'essai `relaunch`).
 enum ColumnsStore {
     nonisolated(unsafe) private static var memory: [String: Any] = [:]

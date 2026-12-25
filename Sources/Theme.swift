@@ -1,5 +1,5 @@
 // SOCiALS — éléments d'interface « Flat Mat Design » : matières, couleurs système, capsules, tuiles de service.
-// Mesures reprises des maquettes validées (voir les sections « Design Apple Stephan » et « Flat Mat Design » de Socle).
+// Mesures reprises des maquettes validées (voir les sections « Design Apple de l'auteur » et « Flat Mat Design » de Socle).
 import AppKit
 import SwiftUI
 

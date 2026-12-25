@@ -89,9 +89,6 @@ Blocage du fil, essai sur un serveur local (sans compte) : `SOCIALS_FEED_TESTBAS
 (`/direct/inbox/` = messagerie, `/` = fil), `SOCIALS_FEED_DEBUG=1` écrit les décisions sur la sortie standard, `SOCIALS_FEED_ALWAYS=1` compte
 même si la fenêtre est cachée derrière d'autres.
 
-```bash
-```
-
 Publication (notarisation, release GitHub) : `./release.sh`, sur demande seulement.
 
 ## Support / Soutenir
