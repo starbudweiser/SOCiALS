@@ -28,7 +28,7 @@
 ## Design
 
 Interface « Flat Mat Design » (section du design system Socle) : panneau et capsules mats, opaques, sans flou, contenu du service dans une carte arrondie, SF Pro, clair et sombre.
-Les maquettes validées sont dans `maquettes/index.html` ; le PDF d'archive est `Documentation/Études de développement/SOCiALS_Design_Apple_Stephan.pdf` (avec les PDF de la refonte).
+Les maquettes validées sont dans `maquettes/index.html` ; les PDF de la refonte sont dans `Documentation/Études de développement/`.
 
 ## Développement
 

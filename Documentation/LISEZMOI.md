@@ -37,6 +37,5 @@ La visite intégrée à l'appli (menu Aide), codée depuis la 1.9.0.
 
 ## Études de développement
 
-- `SOCiALS_Design_Apple_Stephan.pdf` : la charpente visuelle d'origine.
 - `SOCiALS_Refonte_1_Proposition.pdf` : la proposition de refonte « Les gens d'abord ».
 - `SOCiALS_Refonte_2_Maquettes_des_7_etapes.pdf` : les 46 écrans validés des sept étapes, avec leurs notes.
